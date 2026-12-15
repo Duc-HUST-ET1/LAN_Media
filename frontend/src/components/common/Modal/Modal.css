@@ -1,0 +1,1 @@
+.app-modal { max-width: calc(100vw - 28px); max-height: calc(100dvh - 40px); margin: auto; padding: 0; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); color: var(--text); box-shadow: 0 25px 90px #17112730; overflow: auto; } .app-modal::backdrop { background: #211c3a70; backdrop-filter: blur(5px); } .app-modal:not([open]) { display: none; }

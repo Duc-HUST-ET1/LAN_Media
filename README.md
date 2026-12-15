@@ -2,6 +2,8 @@
 
 Phase 6 setup, API, and manual acceptance instructions: [docs/phase6.md](docs/phase6.md).
 
+Giao diện và kiểm tra UI: [docs/UI_REDESIGN.md](docs/UI_REDESIGN.md).
+
 LAN-Media is a LAN-priority multimedia messaging application. The project currently includes registration/login, real-time chat over WebSocket, online status, one-to-one and group conversations, and file transfer. The application includes both backend and frontend in the same repository; MySQL stores accounts, login sessions, conversations, and messages. Uploaded files are stored on the server's local disk.
 
 Voice and video calls can start even when the recipient is offline. An incoming call rings for 50 seconds; if unanswered, the server ends it automatically and notifies the connected parties that the call was missed.

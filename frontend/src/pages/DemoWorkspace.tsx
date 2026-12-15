@@ -1,759 +1,182 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { AuthUser } from "../api/AuthApi";
-import { ChatApi, type Conversation } from "../api/ChatApi";
-import { FileApi } from "../api/FileApi";
-import { realtimeClient, type RealtimeEvent } from "../api/RealtimeClient";
-import ChatPage from "./ChatPage/ChatPage";
-import ProfilePage from "./ProfilePage";
-import SettingsOverview, { type SettingsSection } from "./SettingsOverview";
-import NetworkManagement from "../components/NetworkManagement";
-import type { CallController } from "../hooks/useCall";
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+import type { AuthUser } from '../api/AuthApi';
+import { ChatApi, type Conversation, type ConversationFile } from '../api/ChatApi';
+import { FileApi } from '../api/FileApi';
+import { realtimeClient } from '../api/RealtimeClient';
+import type { CallController, CallState } from '../hooks/useCall';
+import ChatPage from './ChatPage/ChatPage';
+import ProfilePage from './ProfilePage';
+import SettingsOverview, { type SettingsSection } from './SettingsOverview';
+import NetworkManagement from '../components/NetworkManagement';
+import Icon, { type IconName } from '../components/common/Icon';
 
-type IconName =
-  | "bell"
-  | "call"
-  | "camera"
-  | "check"
-  | "chevron"
-  | "cloud"
-  | "dots"
-  | "download"
-  | "file"
-  | "folder"
-  | "grid"
-  | "image"
-  | "list"
-  | "message"
-  | "mic"
-  | "missed"
-  | "paperclip"
-  | "phone-in"
-  | "phone-out"
-  | "plus"
-  | "search"
-  | "send"
-  | "settings"
-  | "shield"
-  | "trash"
-  | "upload"
-  | "user"
-  | "users"
-  | "video-off"
-  | "wifi"
-  | "x";
-
-const paths: Record<IconName, React.ReactNode> = {
-  bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></>,
-  call: <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L8.1 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c1 .3 1.9.6 2.9.7a2 2 0 0 1 1.6 1.9z"/>,
-  camera: <><path d="m16 13 5 3V8l-5 3"/><rect x="3" y="6" width="13" height="12" rx="2"/></>,
-  check: <path d="M20 6 9 17l-5-5"/>,
-  chevron: <path d="m9 18 6-6-6-6"/>,
-  cloud: <path d="M18 10h-1.3A6 6 0 1 0 8 17h10a4 4 0 0 0 0-8z"/>,
-  dots: <><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></>,
-  download: <><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></>,
-  file: <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></>,
-  folder: <path d="M3 5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>,
-  grid: <><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></>,
-  image: <><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></>,
-  list: <><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></>,
-  message: <path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/>,
-  mic: <><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></>,
-  missed: <><path d="m10 14-2 2-4-4"/><path d="m8 16 2-2 3.5 3.5"/><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1"/></>,
-  paperclip: <path d="m21.4 11.6-8.5 8.5a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 1 1-2.8-2.8l8.5-8.5"/>,
-  "phone-in": <><polyline points="16 2 16 8 22 8"/><line x1="22" y1="2" x2="16" y2="8"/><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L8.1 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c1 .3 1.9.6 2.9.7a2 2 0 0 1 1.6 1.9z"/></>,
-  "phone-out": <><polyline points="22 8 16 8 16 2"/><line x1="16" y1="8" x2="22" y2="2"/><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L8.1 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c1 .3 1.9.6 2.9.7a2 2 0 0 1 1.6 1.9z"/></>,
-  plus: <path d="M12 5v14M5 12h14"/>,
-  search: <><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></>,
-  send: <><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></>,
-  settings: <><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1z"/></>,
-  shield: <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>,
-  trash: <><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></>,
-  upload: <><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></>,
-  user: <><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></>,
-  users: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></>,
-  "video-off": <><path d="M16 16v1a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2m5.66 0H14a2 2 0 0 1 2 2v3.34"/><path d="m22 22-6-6M22 2l-6 6 6 6"/></>,
-  wifi: <><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></>,
-  x: <path d="M18 6 6 18M6 6l12 12"/>,
-};
-
-function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {paths[name]}
-    </svg>
-  );
+export type TabId = 'message' | 'users' | 'files' | 'calls' | 'settings' | 'profile';
+type CallEntry = { id: string; peerId: string; name: string; type: 'voice' | 'video'; incoming: boolean; missed: boolean; duration: number; time: number };
+const navigation: { id: TabId; icon: IconName; label: string }[] = [
+  { id: 'message', icon: 'message', label: 'Tin nhắn' }, { id: 'users', icon: 'users', label: 'Danh bạ' },
+  { id: 'calls', icon: 'call', label: 'Cuộc gọi' }, { id: 'files', icon: 'folder', label: 'Tệp' },
+];
+const sections: { id: SettingsSection; icon: IconName; label: string }[] = [
+  { id: 'general', icon: 'settings', label: 'Tổng quan' }, { id: 'network', icon: 'wifi', label: 'Mạng & thiết bị' },
+  { id: 'notifications', icon: 'bell', label: 'Thông báo' }, { id: 'security', icon: 'shield', label: 'Tài khoản & bảo mật' },
+  { id: 'appearance', icon: 'grid', label: 'Giao diện' },
+];
+const palette = ['violet', 'blue', 'teal', 'rose', 'amber'];
+const categories = [{ id: 'all', label: 'Tất cả tệp', icon: 'folder' }, { id: 'docs', label: 'Tài liệu', icon: 'file' }, { id: 'media', label: 'Ảnh & video', icon: 'image' }, { id: 'design', label: 'Thiết kế', icon: 'grid' }] as const;
+function readStored<T>(key: string, fallback: T): T { try { return JSON.parse(localStorage.getItem(key) ?? 'null') ?? fallback; } catch { return fallback; } }
+function initials(name: string) { return name.trim().split(/\s+/).slice(-2).map(p => p[0]).join('').toUpperCase() || 'LM'; }
+function bytes(value: number) { if (value < 1024) return `${value} B`; const n = Math.min(3, Math.floor(Math.log(value) / Math.log(1024))); return `${(value / 1024 ** n).toFixed(1)} ${['B', 'KB', 'MB', 'GB'][n]}`; }
+function category(name: string) { return /\.(fig|sketch|xd|psd|ai|svg)$/i.test(name) ? 'design' : /\.(png|jpe?g|gif|webp|mp4|mov|webm|mp3|wav)$/i.test(name) ? 'media' : 'docs'; }
+function Empty({ icon, title, children }: { icon: IconName; title: string; children: ReactNode }) { return <div className="workspace-empty"><span className="empty-illustration"><Icon name={icon} size={32} /></span><h3>{title}</h3><p>{children}</p></div>; }
+function Toggle({ label, description, value, onChange }: { label: string; description: string; value: boolean; onChange: () => void }) {
+  return <div className="toggle-row"><div><strong>{label}</strong><span>{description}</span></div><button type="button" className={`toggle-switch ${value ? 'on' : ''}`} role="switch" aria-label={label} aria-checked={value} onClick={onChange}><span /></button></div>;
 }
-
-// ─── Data ───────────────────────────────────────────────────────────────────
-
-type CallLog = {
-  id: string;
-  name: string;
-  initials: string;
-  color: string;
-  type: "in" | "out" | "missed" | "video";
-  duration: string;
-  time: string;
-  date: string;
-};
-
-const callLogs: CallLog[] = [];
-
-type CloudFile = {
-  id: string;
-  name: string;
-  size: string;
-  uploader: string;
-  date: string;
-  type: string;
-  category: "all" | "docs" | "media" | "design";
-};
-
-type Contact = {
-  id: string;
-  name: string;
-  initials: string;
-  color: string;
-  role: string;
-  ip: string;
-  online: boolean;
-  device: string;
-};
-
-const palette = ["blue", "violet", "teal", "rose", "amber"] as const;
-function formatBytes(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  const units = ["KB", "MB", "GB", "TB"];
-  let value = bytes / 1024;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit += 1; }
-  return `${value.toFixed(value >= 10 ? 1 : 2)} ${units[unit]}`;
-}
-
-// ─── App ─────────────────────────────────────────────────────────────────────
-
-type TabId = "message" | "users" | "files" | "calls" | "settings" | "profile";
-
-export default function DemoWorkspace({ user, call, initialTab = "calls", onOpenChat, onLogout, websocketStatus = 'disconnected' }: { user: AuthUser; call: CallController; initialTab?: TabId; onOpenChat: () => void; onLogout: () => void; websocketStatus?: 'connected'|'connecting'|'disconnected' }) {
-  const [activeTab, setActiveTab] = useState<TabId>(initialTab);
-  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const accountMenuRef = useRef<HTMLDivElement>(null);
+export default function DemoWorkspace({ user, call, initialTab = 'message', onNavigate, onLogout, websocketStatus }: {
+  user: AuthUser; call: CallController; initialTab?: TabId; onNavigate: (tab: TabId) => void; onLogout: () => void; websocketStatus: 'connected' | 'connecting' | 'disconnected';
+}) {
+  const activeTab = initialTab;
   const [people, setPeople] = useState<AuthUser[]>([]);
-  const [onlineIds, setOnlineIds] = useState<Set<string>>(new Set());
+  const [online, setOnline] = useState<Set<string>>(new Set());
   const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [chatConversationId, setChatConversationId] = useState<string | null>(null);
-  const [cloudFiles, setCloudFiles] = useState<CloudFile[]>([]);
-  const [dataError, setDataError] = useState("");
-  const fileInput = useRef<HTMLInputElement>(null);
-  const [notice, setNotice] = useState("");
+  const [files, setFiles] = useState<ConversationFile[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [filesLoading, setFilesLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [fileError, setFileError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [query, setQuery] = useState('');
+  const [fileQuery, setFileQuery] = useState('');
+  const [contactFilter, setContactFilter] = useState<'all' | 'online'>('all');
+  const [fileFilter, setFileFilter] = useState('all');
+  const [fileView, setFileView] = useState<'list' | 'grid'>('list');
+  const [uploadConversation, setUploadConversation] = useState('');
+  const [uploadPanelOpen, setUploadPanelOpen] = useState(false);
+  const [upload, setUpload] = useState<{ name: string; percent?: number } | null>(null);
+  const [downloading, setDownloading] = useState<string | null>(null);
+  const [chatId, setChatId] = useState<string | null>(null);
+  const [busyContact, setBusyContact] = useState<string | null>(null);
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('general');
+  const [dark, setDark] = useState(() => localStorage.getItem('lan-media.theme') === 'dark');
+  const [compact, setCompact] = useState(() => readStored('lan-media.compact', false));
+  const [accent, setAccent] = useState(() => readStored('lan-media.accent', '#6554d9'));
+  const [fontSize, setFontSize] = useState(() => readStored('lan-media.font-size', 'standard'));
+  const [notifications, setNotifications] = useState(() => readStored('lan-media.notifications', { messages: true, files: true }));
+  const historyKey = `lan-media.call-history.${user.id}`;
+  const [history, setHistory] = useState<CallEntry[]>(() => { try { return JSON.parse(sessionStorage.getItem(historyKey) ?? '[]') as CallEntry[]; } catch { return []; } });
+  const [callFilter, setCallFilter] = useState<'all' | 'missed'>('all');
+  const lastCall = useRef<CallState | null>(null);
   const noticeTimer = useRef<number | undefined>(undefined);
-  const [fileFilter, setFileFilter] = useState<"all" | "docs" | "media" | "design">("all");
-  const [fileView, setFileView] = useState<"grid" | "list">("list");
-  const [callFilter, setCallFilter] = useState<"all" | "missed">("all");
-  const [settingsSection, setSettingsSection] = useState<SettingsSection>("general");
-  const [notifChat, setNotifChat] = useState(true);
-  const [notifCall, setNotifCall] = useState(true);
-  const [notifFile, setNotifFile] = useState(false);
-  const [notifSound, setNotifSound] = useState(true);
-  const [darkMode, setDarkMode] = useState(() => localStorage.getItem("lan-media.theme") === "dark");
-  const [compactMode, setCompactMode] = useState(false);
-  const [contactQuery, setContactQuery] = useState("");
-
-  useEffect(() => { setActiveTab(initialTab); }, [initialTab]);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const showNotice = useCallback((text: string) => { window.clearTimeout(noticeTimer.current); setNotice(text); noticeTimer.current = window.setTimeout(() => setNotice(''), 6500); }, []);
   useEffect(() => () => window.clearTimeout(noticeTimer.current), []);
+  useEffect(() => { localStorage.setItem('lan-media.theme', dark ? 'dark' : 'light'); }, [dark]);
+  useEffect(() => { localStorage.setItem('lan-media.compact', JSON.stringify(compact)); }, [compact]);
+  useEffect(() => { localStorage.setItem('lan-media.accent', JSON.stringify(accent)); }, [accent]);
+  useEffect(() => { localStorage.setItem('lan-media.font-size', JSON.stringify(fontSize)); }, [fontSize]);
+  useEffect(() => { localStorage.setItem('lan-media.notifications', JSON.stringify(notifications)); }, [notifications]);
+  useEffect(() => { sessionStorage.setItem(historyKey, JSON.stringify(history)); }, [history, historyKey]);
   useEffect(() => {
-    localStorage.setItem("lan-media.theme", darkMode ? "dark" : "light");
-  }, [darkMode]);
-
-  useEffect(() => {
-    if (!accountMenuOpen) return;
-    function closeOnOutsideClick(event: MouseEvent) {
-      if (event.target instanceof Node && !accountMenuRef.current?.contains(event.target)) setAccountMenuOpen(false);
+    if (call.call) {
+      lastCall.current = { ...call.call, incoming: lastCall.current?.callId === call.call.callId ? lastCall.current.incoming : call.call.incoming };
+    } else if (lastCall.current) {
+      const previous = lastCall.current;
+      setHistory(current => [{ id: crypto.randomUUID(), peerId: previous.peerId, name: previous.peerName, type: previous.type, incoming: previous.incoming, missed: !previous.connectedAt, duration: previous.connectedAt ? Math.max(0, Math.floor((Date.now() - previous.connectedAt) / 1000)) : 0, time: Date.now() }, ...current].slice(0, 50));
+      lastCall.current = null;
     }
-    function closeOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") setAccountMenuOpen(false);
-    }
-    document.addEventListener("mousedown", closeOnOutsideClick);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("mousedown", closeOnOutsideClick);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [accountMenuOpen]);
-
-  useEffect(() => {
-    let current = true;
-    async function loadWorkspaceData() {
-      try {
-        const [users, online, chats] = await Promise.all([ChatApi.contacts(), ChatApi.online(), ChatApi.conversations()]);
-        const filesByConversation = await Promise.all(chats.map(conversation => ChatApi.files(conversation.id).catch(() => [])));
-        if (!current) return;
-        setPeople(users);
-        setOnlineIds(new Set(online.map(person => person.id)));
-        setConversations(chats);
-        const files = filesByConversation.flat().map(file => {
-          const extension = file.name.split(".").pop()?.toLowerCase() ?? "file";
-          const category = /\.(fig|sketch|xd|psd)$/i.test(file.name) ? "design" : /\.(png|jpe?g|gif|mp4|mov|webm)$/i.test(file.name) ? "media" : "docs";
-          return { id: file.id, name: file.name, size: formatBytes(file.size), uploader: file.senderName, date: new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium" }).format(new Date(file.createdAt)), type: extension, category } satisfies CloudFile;
-        });
-        setCloudFiles(files);
-        setDataError("");
-      } catch (cause) {
-        if (current) setDataError(cause instanceof Error ? cause.message : "Không thể tải dữ liệu workspace.");
-      }
-    }
-    void loadWorkspaceData();
-    return () => { current = false; };
-  }, []);
-
-  useEffect(() => realtimeClient.subscribe((event: RealtimeEvent) => {
-    if ((event.type === "presence.online" || event.type === "presence.offline") && typeof event.payload?.userId === "string") {
-      const userId = event.payload.userId;
-      setOnlineIds(current => {
-        const next = new Set(current);
-        if (event.type === "presence.online") next.add(userId);
-        else next.delete(userId);
-        return next;
-      });
-    }
-    if (event.type === "chat.message" && (event.payload?.message as { type?: string } | undefined)?.type === "FILE") {
-      void ChatApi.conversations().then(async chats => {
-        const byChat = await Promise.all(chats.map(conversation => ChatApi.files(conversation.id).catch(() => [])));
-        setConversations(chats);
-        setCloudFiles(byChat.flat().map(file => {
-          const extension = file.name.split(".").pop()?.toLowerCase() ?? "file";
-          const category = /\.(fig|sketch|xd|psd)$/i.test(file.name) ? "design" : /\.(png|jpe?g|gif|mp4|mov|webm)$/i.test(file.name) ? "media" : "docs";
-          return { id: file.id, name: file.name, size: formatBytes(file.size), uploader: file.senderName, date: new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium" }).format(new Date(file.createdAt)), type: extension, category } satisfies CloudFile;
-        }));
-      }).catch(() => undefined);
-    }
-  }), []);
-
-  const contacts = useMemo<Contact[]>(() => people.map((person, index) => ({
-    id: person.id,
-    name: person.displayName,
-    initials: person.displayName.split(/\s+/).slice(-2).map(part => part[0]).join("").toUpperCase(),
-    color: palette[index % palette.length],
-    role: person.role === "ADMIN" ? "Quản trị viên" : "Thành viên",
-    ip: "",
-    online: onlineIds.has(person.id),
-    device: "",
-  })), [people, onlineIds]);
-
-  const filteredContacts = useMemo(
-    () => contacts.filter((c) => c.name.toLowerCase().includes(contactQuery.toLowerCase())),
-    [contactQuery],
-  );
-  const filteredFiles = useMemo(
-    () => (fileFilter === "all" ? cloudFiles : cloudFiles.filter((f) => f.category === fileFilter)),
-    [fileFilter],
-  );
-  const filteredCalls = useMemo(
-    () => (callFilter === "all" ? callLogs : callLogs.filter((c) => c.type === "missed")),
-    [callFilter],
-  );
-  function showNotice(text: string) {
-    window.clearTimeout(noticeTimer.current);
-    setNotice(text);
-    noticeTimer.current = window.setTimeout(() => setNotice(""), 10_000);
-  }
-  function dismissNotice() {
-    window.clearTimeout(noticeTimer.current);
-    setNotice("");
-  }
-
-  async function uploadCloudFile(file?: File) {
-    const conversationId = conversations[0]?.id;
-    if (!file) return;
-    if (!conversationId) { showNotice("Hãy mở cuộc trò chuyện trước khi tải tệp lên."); return; }
+  }, [call.call]);
+  const load = useCallback(async () => {
+    setLoading(true);
     try {
-      await FileApi.upload(conversationId, file, () => undefined);
-      const allFiles = await Promise.all(conversations.map(conversation => ChatApi.files(conversation.id).catch(() => [])));
-      setCloudFiles(allFiles.flat().map(item => {
-        const extension = item.name.split(".").pop()?.toLowerCase() ?? "file";
-        const category = /\.(fig|sketch|xd|psd)$/i.test(item.name) ? "design" : /\.(png|jpe?g|gif|mp4|mov|webm)$/i.test(item.name) ? "media" : "docs";
-        return { id: item.id, name: item.name, size: formatBytes(item.size), uploader: item.senderName, date: new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium" }).format(new Date(item.createdAt)), type: extension, category } satisfies CloudFile;
-      }));
-      showNotice("Đã tải tệp lên cuộc trò chuyện.");
-    } catch (cause) { showNotice(cause instanceof Error ? cause.message : "Không thể tải tệp lên."); }
-  }
-
-  async function downloadCloudFile(fileId: string, name: string) {
-    try { await FileApi.download(fileId, name, () => undefined); }
-    catch (cause) { showNotice(cause instanceof Error ? cause.message : "Không thể tải tệp xuống."); }
-  }
-
-  async function startCall(contact: Contact, type: "voice" | "video") {
+      const [users, onlineUsers, chats] = await Promise.all([ChatApi.contacts(), ChatApi.online(), ChatApi.conversations()]);
+      setPeople(users.filter(person => person.id !== user.id)); setOnline(new Set(onlineUsers.map(p => p.id))); setConversations(chats); setError('');
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Không thể tải dữ liệu.'); }
+    finally { setLoading(false); }
+  }, [user.id]);
+  const loadFiles = useCallback(async () => {
+    setFilesLoading(true);
     try {
-      await ChatApi.direct(contact.id);
-      await call.start(contact.id, contact.name, type);
-    } catch (cause) { showNotice(cause instanceof Error ? cause.message : "Không thể bắt đầu cuộc gọi."); }
+      const results = await Promise.all(conversations.map(c => ChatApi.files(c.id)));
+      setFiles([...new Map(results.flat().map(file => [file.id, file])).values()]); setFileError('');
+    } catch (cause) { setFileError(cause instanceof Error ? cause.message : 'Không thể tải danh sách tệp.'); }
+    finally { setFilesLoading(false); }
+  }, [conversations]);
+  useEffect(() => { void load(); }, [load, activeTab]);
+  useEffect(() => { if (activeTab === 'files' && !loading) void loadFiles(); }, [activeTab, loading, loadFiles]);
+  useEffect(() => realtimeClient.subscribe(event => {
+    if ((event.type === 'presence.online' || event.type === 'presence.offline') && typeof event.payload?.userId === 'string') {
+      const id = event.payload.userId; setOnline(current => { const next = new Set(current); if (event.type === 'presence.online') next.add(id); else next.delete(id); return next; });
+    }
+    if (event.type === 'chat.message') {
+      const message = event.payload?.message as { type?: string; senderId?: string; senderName?: string } | undefined;
+      if (message?.type === 'FILE' && activeTab === 'files') void loadFiles();
+      if (message && message.senderId !== user.id && activeTab !== 'message' && (message.type === 'FILE' ? notifications.files : notifications.messages)) showNotice(`${message.senderName ?? 'Thành viên'} ${message.type === 'FILE' ? 'đã chia sẻ một tệp' : 'đã gửi tin nhắn mới'}`);
+    }
+  }), [activeTab, loadFiles, notifications, showNotice, user.id]);
+  const filteredContacts = useMemo(() => people.filter(p => `${p.displayName} ${p.username}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()) && (contactFilter === 'all' || online.has(p.id))), [people, query, contactFilter, online]);
+  const filteredFiles = useMemo(() => files.filter(file => (fileFilter === 'all' || category(file.name) === fileFilter) && `${file.name} ${file.senderName}`.toLocaleLowerCase().includes(fileQuery.toLocaleLowerCase())), [files, fileFilter, fileQuery]);
+  async function openChat(person: AuthUser) {
+    setBusyContact(person.id);
+    try { const conversation = await ChatApi.direct(person.id); setChatId(conversation.id); onNavigate('message'); }
+    catch (cause) { showNotice(cause instanceof Error ? cause.message : 'Không thể mở trò chuyện.'); }
+    finally { setBusyContact(null); }
   }
-
-  async function openContactChat(contact: Contact) {
-    try {
-      const conversation = await ChatApi.direct(contact.id);
-      setChatConversationId(conversation.id);
-      setActiveTab("message");
-      onOpenChat();
-    } catch (cause) { showNotice(cause instanceof Error ? cause.message : "Không thể mở cuộc trò chuyện."); }
+  async function startCall(person: { id: string; displayName: string }, type: 'voice' | 'video') {
+    setBusyContact(person.id);
+    try { await ChatApi.direct(person.id); await call.start(person.id, person.displayName, type); }
+    catch (cause) { showNotice(cause instanceof Error ? cause.message : 'Không thể bắt đầu cuộc gọi.'); }
+    finally { setBusyContact(null); }
   }
-
-  const navItems: { id: TabId; icon: IconName; label: string }[] = [
-    { id: "message", icon: "message", label: "Tin nhắn" },
-    { id: "users", icon: "users", label: "Danh bạ" },
-    { id: "files", icon: "folder", label: "LAN Cloud" },
-    { id: "calls", icon: "call", label: "Cuộc gọi" },
-  ];
-
-  return (
-    <main className={`demo-app-shell${activeTab === "message" ? " demo-app-shell--chat app-shell--chat" : ""}`} data-theme={darkMode ? "dark" : "light"}>
-      {(notice || dataError) && <div className="toast" role={dataError ? "alert" : "status"}><span>{notice || dataError}</span>{notice && <button type="button" onClick={dismissNotice} aria-label="Đóng thông báo">×</button>}</div>}
-
-      {/* Rail */}
-      <aside className="rail">
-        <div className="account-menu-wrapper" ref={accountMenuRef}>
-          <button className="brand-mark avatar-brand" type="button" title={user.displayName} aria-label={`Tài khoản ${user.displayName}`} aria-haspopup="menu" aria-expanded={accountMenuOpen} onClick={() => setAccountMenuOpen(open => !open)}>
-            {user.displayName.trim().slice(0, 1).toUpperCase()}<span className="presence-dot" />
-          </button>
-          {accountMenuOpen && <div className="account-menu" role="menu">
-            <div className="account-menu-heading"><strong>{user.displayName}</strong><small>@{user.username}</small></div>
-            <button type="button" role="menuitem" onClick={() => { setActiveTab("profile"); setAccountMenuOpen(false); }}>Hồ sơ cá nhân</button>
-            <button type="button" role="menuitem" onClick={() => { setAccountMenuOpen(false); onLogout(); }}>Đăng xuất</button>
-          </div>}
-        </div>
-        <nav className="rail-nav" aria-label="Điều hướng chính">
-          {navItems.map((item) => (
-            <button
-              key={item.id}
-              className={`rail-button ${activeTab === item.id ? "active" : ""}`}
-              title={item.label}
-              onClick={() => {
-                if (item.id === "message") {
-                  setActiveTab("message");
-                  onOpenChat();
-                } else setActiveTab(item.id);
-              }}
-            >
-              <Icon name={item.icon} />
-            </button>
-          ))}
-        </nav>
-        <div className="rail-bottom">
-          <button
-            className={`rail-button ${activeTab === "settings" ? "active" : ""}`}
-            title="Cài đặt"
-            onClick={() => { setSettingsSection("general"); setActiveTab("settings"); }}
-          >
-            <Icon name="settings" />
-          </button>
-        </div>
-      </aside>
-
-      {/* ── Message Tab ──────────────────────────────────────────────────── */}
-      {activeTab === "message" && <div className="live-chat-area"><ChatPage userId={user.id} call={call} initialConversationId={chatConversationId} /></div>}
-      {activeTab === "profile" && <ProfilePage user={user} onChangeAvatar={() => showNotice("Chọn ảnh đại diện...")} />}
-      
-
-      {/* ── Contacts Tab ─────────────────────────────────────────────────── */}
-      {activeTab === "users" && (
-        <section className="full-panel">
-          <div className="full-sidebar">
-            <header className="panel-heading">
-              <div>
-                <p className="eyebrow">LAN WORKSPACE</p>
-                <h1>Danh bạ</h1>
-              </div>
-              <button className="square-button primary" title="Thêm liên hệ"><Icon name="plus" size={19} /></button>
-            </header>
-            <label className="search-box" style={{ margin: "0 22px 14px" }}>
-              <Icon name="search" size={18} />
-              <input value={contactQuery} onChange={(e) => setContactQuery(e.target.value)} placeholder="Tìm thành viên..." />
-            </label>
-            <div className="contact-stats">
-              <div className="stat-chip online"><span className="stat-dot" />{contacts.length} thành viên</div>
-              <div className="stat-chip"><span className="stat-dot offline" />{contacts.length - contacts.filter(c => c.online).length} ngoại tuyến</div>
-            </div>
-            <div className="contact-list">
-              {filteredContacts.map((c) => (
-                <div key={c.id} className="contact-row">
-                  <span className={`avatar avatar-${c.color}`}>{c.initials}<span className={c.online ? "presence-dot" : "presence-dot offline"} /></span>
-                  <div className="contact-info">
-                    <strong>{c.name}</strong>
-                    <span>{c.role}</span>
-                  </div>
-                  <div className="contact-actions">
-                    <button className="icon-button" onClick={() => void openContactChat(c)} title="Nhắn tin"><Icon name="message" size={17} /></button>
-                    <button className="icon-button" onClick={() => void startCall(c, "voice")} title="Gọi thoại"><Icon name="call" size={17} /></button>
-                  </div>
-                </div>
-              ))}
-              {filteredContacts.length === 0 && <p className="empty-state">Không tìm thấy thành viên.</p>}
-            </div>
-          </div>
-
-          <div className="full-main contacts-main">
-            <div className="contacts-hero">
-              <div className="contacts-hero-icon"><Icon name="wifi" size={28} /></div>
-              <h2>Mạng nội bộ LAN</h2>
-              <p>{contacts.filter(c => c.online).length} thành viên đang trực tuyến trong workspace này</p>
-            </div>
-
-            <div className="contacts-grid">
-              {contacts.map((c) => (
-                <div key={c.id} className="contact-card">
-                  <div className="contact-card-top">
-                    <span className={`avatar avatar-${c.color} contact-card-avatar`}>{c.initials}<span className={c.online ? "presence-dot" : "presence-dot offline"} /></span>
-                    <span className={`status-badge ${c.online ? "online" : ""}`}>{c.online ? "Online" : "Offline"}</span>
-                  </div>
-                  <strong>{c.name}</strong>
-                  <span className="contact-role">{c.role}</span>
-                  <div className="contact-meta">
-                    <span><Icon name="wifi" size={11} />@{people.find(person => person.id === c.id)?.username}</span>
-                    <span>{c.role}</span>
-                  </div>
-                  <div className="contact-card-actions">
-                    <button onClick={() => void openContactChat(c)}><Icon name="message" size={15} />Nhắn tin</button>
-                    <button onClick={() => void startCall(c, "voice")}><Icon name="call" size={15} />Gọi</button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* ── Files Tab ────────────────────────────────────────────────────── */}
-      {activeTab === "files" && (
-        <section className="full-panel">
-          <div className="full-sidebar files-sidebar">
-            <header className="panel-heading">
-              <div>
-                <p className="eyebrow">LAN WORKSPACE</p>
-                <h1>LAN Cloud</h1>
-              </div>
-              <button className="square-button primary" onClick={() => fileInput.current?.click()} title="Tải lên"><Icon name="upload" size={19} /></button>
-              <input ref={fileInput} type="file" hidden onChange={event => { void uploadCloudFile(event.currentTarget.files?.[0]); event.currentTarget.value = ""; }} />
-            </header>
-            <div className="files-storage">
-              <div className="storage-bar-wrap">
-                  <div className="storage-label"><Icon name="cloud" size={14} /><span>Tệp trong các cuộc trò chuyện</span><strong>{cloudFiles.length} tệp</strong></div>
-                <div className="storage-bar"><div className="storage-fill" style={{ width: "0%" }} /></div>
-              </div>
-            </div>
-            <nav className="files-nav">
-              {(["all", "docs", "media", "design"] as const).map((cat) => {
-                const labels = { all: "Tất cả tệp", docs: "Tài liệu", media: "Phương tiện", design: "Thiết kế" };
-                const icons: Record<string, IconName> = { all: "folder", docs: "file", media: "camera", design: "image" };
-                return (
-                  <button key={cat} className={`files-nav-item ${fileFilter === cat ? "active" : ""}`} onClick={() => setFileFilter(cat)}>
-                    <Icon name={icons[cat]} size={17} />
-                    <span>{labels[cat]}</span>
-                  </button>
-                );
-              })}
-            </nav>
-            <div className="files-recent-users">
-              <p className="eyebrow" style={{ padding: "0 20px", marginBottom: 10 }}>THÀNH VIÊN CHIA SẺ</p>
-              {contacts.slice(0, 4).map((c) => (
-                <div key={c.id} className="files-user-row">
-                  <span className={`avatar avatar-${c.color} small`}>{c.initials}</span>
-                  <span className="files-user-name">{c.name}</span>
-                  <span className="files-user-count">{cloudFiles.filter((f) => f.uploader === c.name).length} tệp</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="full-main">
-            <div className="files-toolbar">
-              <div>
-                <h2 className="files-main-title">
-                  {{ all: "Tất cả tệp", docs: "Tài liệu", media: "Phương tiện", design: "Thiết kế" }[fileFilter]}
-                </h2>
-                <span className="files-count">{filteredFiles.length} tệp</span>
-              </div>
-              <div className="files-toolbar-right">
-                <button className={`view-toggle ${fileView === "list" ? "active" : ""}`} onClick={() => setFileView("list")} title="Danh sách"><Icon name="list" size={17} /></button>
-                <button className={`view-toggle ${fileView === "grid" ? "active" : ""}`} onClick={() => setFileView("grid")} title="Lưới"><Icon name="grid" size={17} /></button>
-              </div>
-            </div>
-
-            {fileView === "list" ? (
-              <div className="files-list-view">
-                <div className="files-list-header">
-                  <span>Tên tệp</span>
-                  <span>Kích thước</span>
-                  <span>Người dùng</span>
-                  <span>Ngày</span>
-                  <span></span>
-                </div>
-                {filteredFiles.map((f) => (
-                  <div key={f.id} className="files-list-row">
-                    <span className="files-list-name">
-                      <span className={`file-icon ${f.type} small`}>{f.type.toUpperCase().slice(0, 2)}</span>
-                      <strong>{f.name}</strong>
-                    </span>
-                    <span className="files-meta-cell">{f.size}</span>
-                    <span className="files-meta-cell">{f.uploader}</span>
-                    <span className="files-meta-cell">{f.date}</span>
-                    <span className="files-actions-cell">
-                      <button className="icon-button" onClick={() => void downloadCloudFile(f.id, f.name)} title="Tải xuống"><Icon name="download" size={16} /></button>
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="files-grid-view">
-                {filteredFiles.map((f) => (
-                  <div key={f.id} className="file-card">
-                    <div className="file-card-icon">
-                      <span className={`file-icon ${f.type} large`}>{f.type.toUpperCase().slice(0, 2)}</span>
-                    </div>
-                    <strong>{f.name}</strong>
-                    <span>{f.size} · {f.date}</span>
-                    <div className="file-card-actions">
-                      <button onClick={() => void downloadCloudFile(f.id, f.name)} title="Tải xuống"><Icon name="download" size={15} /></button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </section>
-      )}
-
-      {/* ── Calls Tab ────────────────────────────────────────────────────── */}
-      {activeTab === "calls" && (
-        <section className="full-panel">
-          <div className="full-sidebar">
-            <header className="panel-heading">
-              <div>
-                <p className="eyebrow">LAN WORKSPACE</p>
-                <h1>Cuộc gọi</h1>
-              </div>
-              <button className="square-button primary" onClick={() => showNotice("Đang bắt đầu cuộc gọi mới...")} title="Cuộc gọi mới"><Icon name="plus" size={19} /></button>
-            </header>
-            <div className="filter-row">
-              <button className={`filter ${callFilter === "all" ? "active" : ""}`} onClick={() => setCallFilter("all")}>Tất cả</button>
-              <button className={`filter ${callFilter === "missed" ? "active" : ""}`} onClick={() => setCallFilter("missed")}>Nhỡ <span>{callLogs.filter((c) => c.type === "missed").length}</span></button>
-            </div>
-            <div className="call-list">
-              {!filteredCalls.length && <p className="empty-state">Chưa có API lưu lịch sử cuộc gọi.</p>}
-              {filteredCalls.map((c) => (
-                <div key={c.id} className="call-row">
-                  <span className={`avatar avatar-${c.color}`}>{c.initials}</span>
-                  <div className="call-info">
-                    <strong>{c.name}</strong>
-                    <span className={`call-type ${c.type}`}>
-                      {c.type === "in" && <><Icon name="phone-in" size={11} />Cuộc gọi đến</>}
-                      {c.type === "out" && <><Icon name="phone-out" size={11} />Cuộc gọi đi</>}
-                      {c.type === "missed" && <><Icon name="x" size={11} />Cuộc gọi nhỡ</>}
-                      {c.type === "video" && <><Icon name="camera" size={11} />Gọi video</>}
-                    </span>
-                  </div>
-                  <div className="call-time-col">
-                    <span>{c.time}</span>
-                    <span className="call-date">{c.date}</span>
-                  </div>
-                  <button className="icon-button call-back-btn" onClick={() => showNotice(`Đang gọi lại ${c.name}...`)} title="Gọi lại">
-                    <Icon name={c.type === "video" ? "camera" : "call"} size={16} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="full-main calls-main">
-            <div className="calls-stats-row">
-              <div className="calls-stat"><span className="calls-stat-value">—</span><span>Chưa có API lịch sử cuộc gọi</span></div>
-              <div className="calls-stat"><span className="calls-stat-value">{contacts.length}</span><span>Thành viên trong danh bạ</span></div>
-              <div className="calls-stat missed"><span className="calls-stat-value">—</span><span>Chưa có API cuộc gọi nhỡ</span></div>
-            </div>
-
-            <div className="calls-new-section">
-              <h3>Bắt đầu cuộc gọi mới</h3>
-              <div className="call-contacts-list">
-                {contacts.map((c) => (
-                  <div key={c.id} className="call-contact-row">
-                    <span className={`avatar avatar-${c.color}`}>{c.initials}<span className={c.online ? "presence-dot" : "presence-dot offline"} /></span>
-                    <div>
-                      <strong>{c.name}</strong>
-                      <span>{c.role}</span>
-                    </div>
-                    <div className="call-contact-actions">
-                      <button className="call-action-btn" onClick={() => void startCall(c, "voice")} title="Gọi thoại">
-                        <Icon name="call" size={16} />
-                      </button>
-                      <button className="call-action-btn video" onClick={() => void startCall(c, "video")} title="Gọi video">
-                        <Icon name="camera" size={16} />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* ── Settings Tab ─────────────────────────────────────────────────── */}
-      {activeTab === "settings" && (
-        <section className="full-panel">
-          <div className="full-sidebar settings-sidebar">
-            <header className="panel-heading" style={{ paddingBottom: 14 }}>
-              <div>
-                <p className="eyebrow">LAN WORKSPACE</p>
-                <h1>Cài đặt</h1>
-              </div>
-            </header>
-            <div className="settings-profile-mini">
-              <button className="avatar avatar-me settings-avatar">{user.displayName.trim().slice(0, 1).toUpperCase()}<span className="presence-dot" /></button>
-              <div>
-                <strong>{user.displayName}</strong>
-                <span>@{user.username}</span>
-              </div>
-            </div>
-            <nav className="settings-nav">
-              {(["general", "network", "notifications", "security", "appearance"] as const).map((s) => {
-                const labels: Record<SettingsSection, string> = { general: "Cài đặt chung", network: "Mạng & kết nối", notifications: "Thông báo", security: "Bảo mật", appearance: "Giao diện" };
-                const icons: Record<SettingsSection, IconName> = { general: "settings", network: "wifi", notifications: "bell", security: "shield", appearance: "grid" };
-                return (
-                  <button key={s} className={`settings-nav-item ${settingsSection === s ? "active" : ""}`} onClick={() => setSettingsSection(s)}>
-                    <Icon name={icons[s]} size={17} />
-                    <span>{labels[s]}</span>
-                    <Icon name="chevron" size={15} />
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
-
-          <div className="full-main settings-main">
-            {settingsSection === "general" && <SettingsOverview onSelect={setSettingsSection} />}
-
-            {settingsSection === "network" && <NetworkManagement websocketStatus={websocketStatus} />}
-            {settingsSection === "notifications" && (
-              <div className="settings-section">
-                <h2>Thông báo</h2>
-                <p className="settings-subsection">Các lựa chọn này chỉ áp dụng tạm thời trong phiên hiện tại.</p>
-                <div className="settings-toggles">
-                  <div className="toggle-row">
-                    <div>
-                      <strong>Thông báo tin nhắn</strong>
-                      <span>Hiện thông báo khi có tin nhắn mới</span>
-                    </div>
-                    <button className={`toggle-switch ${notifChat ? "on" : ""}`} onClick={() => setNotifChat(!notifChat)}>
-                      <span className="toggle-knob" />
-                    </button>
-                  </div>
-                  <div className="toggle-row">
-                    <div>
-                      <strong>Thông báo cuộc gọi</strong>
-                      <span>Hiện thông báo khi có cuộc gọi đến</span>
-                    </div>
-                    <button className={`toggle-switch ${notifCall ? "on" : ""}`} onClick={() => setNotifCall(!notifCall)}>
-                      <span className="toggle-knob" />
-                    </button>
-                  </div>
-                  <div className="toggle-row">
-                    <div>
-                      <strong>Thông báo tệp</strong>
-                      <span>Hiện thông báo khi có tệp mới trong LAN Cloud</span>
-                    </div>
-                    <button className={`toggle-switch ${notifFile ? "on" : ""}`} onClick={() => setNotifFile(!notifFile)}>
-                      <span className="toggle-knob" />
-                    </button>
-                  </div>
-                  <div className="toggle-row">
-                    <div>
-                      <strong>Âm thanh thông báo</strong>
-                      <span>Phát âm thanh khi có thông báo</span>
-                    </div>
-                    <button className={`toggle-switch ${notifSound ? "on" : ""}`} onClick={() => setNotifSound(!notifSound)}>
-                      <span className="toggle-knob" />
-                    </button>
-                  </div>
-                </div>
-                <h3 className="settings-subsection">Chế độ không làm phiền</h3>
-                <div className="dnd-block">
-                  <p>Tắt tất cả thông báo trong khoảng thời gian nhất định</p>
-                  <div className="dnd-time-row">
-                    <div className="settings-field inline"><label>Từ</label><input type="time" defaultValue="22:00" /></div>
-                    <div className="settings-field inline"><label>Đến</label><input type="time" defaultValue="07:00" /></div>
-                  </div>
-                  <button className="settings-save-btn" onClick={() => showNotice("Cài đặt thông báo áp dụng trong phiên hiện tại.")}>Áp dụng tạm thời</button>
-                </div>
-              </div>
-            )}
-
-            {settingsSection === "security" && (
-              <div className="settings-section">
-                <h2>Bảo mật</h2>
-                <div className="security-status-card">
-                  <div className="security-status-icon"><Icon name="shield" size={22} /></div>
-                  <div>
-                    <strong>Bảo mật tài khoản</strong>
-                    <p>Phiên đăng nhập được xác thực bởi máy chủ LAN-Media.</p>
-                  </div>
-                  <span className="net-badge connected"><Icon name="check" size={12} />Bảo mật</span>
-                </div>
-                <p className="settings-subsection">Đổi mật khẩu chưa được hỗ trợ bởi backend hiện tại.</p>
-                <h3 className="settings-subsection" style={{ marginTop: 28 }}>Quản lý phiên đăng nhập chưa được hỗ trợ bởi backend hiện tại.</h3>
-              </div>
-            )}
-
-            {settingsSection === "appearance" && (
-              <div className="settings-section">
-                <h2>Giao diện</h2>
-                <div className="settings-toggles">
-                  <div className="toggle-row">
-                    <div>
-                      <strong>Chế độ tối</strong>
-                      <span>Sử dụng nền tối cho toàn bộ ứng dụng</span>
-                    </div>
-                    <button
-                      className={`toggle-switch ${darkMode ? "on" : ""}`}
-                      type="button"
-                      role="switch"
-                      aria-checked={darkMode}
-                      aria-label="Chế độ tối"
-                      onClick={() => setDarkMode((enabled) => !enabled)}
-                    >
-                      <span className="toggle-knob" />
-                    </button>
-                  </div>
-                  <div className="toggle-row">
-                    <div>
-                      <strong>Chế độ nhỏ gọn</strong>
-                      <span>Thu nhỏ khoảng cách và phông chữ</span>
-                    </div>
-                    <button className={`toggle-switch ${compactMode ? "on" : ""}`} onClick={() => { setCompactMode(!compactMode); showNotice("Tính năng đang phát triển"); }}>
-                      <span className="toggle-knob" />
-                    </button>
-                  </div>
-                </div>
-                <h3 className="settings-subsection">Màu sắc chủ đạo</h3>
-                <div className="accent-colors">
-                  {["#4968f3", "#7c3aed", "#0891b2", "#059669", "#d97706", "#dc2626"].map((color) => (
-                    <button key={color} className="accent-swatch" style={{ background: color }} onClick={() => showNotice("Tính năng đang phát triển")} />
-                  ))}
-                </div>
-                <h3 className="settings-subsection">Kích thước chữ</h3>
-                <div className="font-sizes">
-                  {["Nhỏ", "Vừa", "Lớn"].map((size, i) => (
-                    <button key={size} className={`font-size-btn ${i === 1 ? "active" : ""}`} onClick={() => showNotice("Tính năng đang phát triển")}>{size}</button>
-                  ))}
-                </div>
-                <div className="settings-version">
-                  <span>LAN-Media</span>
-                  <span>Giao diện phiên bản hiện tại</span>
-                </div>
-              </div>
-            )}
-          </div>
-        </section>
-      )}
+  async function uploadFile(file?: File) {
+    if (!file || !uploadConversation) return;
+    setUpload({ name: file.name, percent: 0 });
+    try { await FileApi.upload(uploadConversation, file, progress => setUpload({ name: file.name, percent: progress.percent })); await loadFiles(); showNotice('Đã chia sẻ tệp vào cuộc trò chuyện.'); }
+    catch (cause) { showNotice(cause instanceof Error ? cause.message : 'Không thể tải tệp lên.'); }
+    finally { setUpload(null); }
+  }
+  async function download(file: ConversationFile) {
+    setDownloading(file.id);
+    try { await FileApi.download(file.id, file.name, () => undefined); }
+    catch (cause) { if (!(cause instanceof DOMException && cause.name === 'AbortError')) showNotice(cause instanceof Error ? cause.message : 'Không thể tải tệp xuống.'); }
+    finally { setDownloading(null); }
+  }
+  const disabledCall = !!call.call || websocketStatus !== 'connected';
+  const personAvatar = (person: AuthUser, i: number) => <span className={`avatar avatar-${palette[i % palette.length]}`}>{initials(person.displayName)}<span className={`presence-dot${online.has(person.id) ? '' : ' offline'}`} /></span>;
+  const callActions = (person: AuthUser) => <div className="contact-actions"><button className="icon-button" title={`Nhắn tin cho ${person.displayName}`} disabled={busyContact === person.id} onClick={() => void openChat(person)}><Icon name="message" size={18} /></button><button className="icon-button" title={`Gọi thoại cho ${person.displayName}`} disabled={disabledCall || busyContact === person.id} onClick={() => void startCall(person, 'voice')}><Icon name="call" size={18} /></button><button className="icon-button" title={`Gọi video cho ${person.displayName}`} disabled={disabledCall || busyContact === person.id} onClick={() => void startCall(person, 'video')}><Icon name="camera" size={18} /></button></div>;
+  return <div className={`demo-app-shell${activeTab === 'message' ? ' demo-app-shell--chat app-shell--chat' : ''}${compact ? ' is-compact' : ''}${fontSize === 'large' ? ' is-large-text' : ''}`} data-theme={dark ? 'dark' : 'light'} style={{ '--accent': accent, '--accent-text': dark ? ({ '#6554d9': '#b3a5ff', '#3268cb': '#91b7ff', '#187d75': '#78d6c7', '#b34870': '#f1a2bf' }[accent as string] ?? '#b3a5ff') : accent } as CSSProperties}>
+    <a className="skip-link" href="#workspace-content">Đến nội dung chính</a>
+    {notice && <div className="toast" role="status"><Icon name="check" size={18} /><span>{notice}</span><button aria-label="Đóng thông báo" onClick={() => setNotice('')}>×</button></div>}
+    <aside className="rail">
+      <a className="app-logo rail-logo" href="/chat" aria-label="LAN Media · Tin nhắn" onClick={event => { event.preventDefault(); onNavigate('message'); }}><Icon name="message" size={25} /></a>
+      <nav className="rail-nav" aria-label="Điều hướng chính">{navigation.map(item => <a href={{ message: '/chat', users: '/contacts', calls: '/calls', files: '/files', settings: '/settings', profile: '/profile' }[item.id]} key={item.id} className={`rail-button${activeTab === item.id ? ' active' : ''}`} aria-current={activeTab === item.id ? 'page' : undefined} onClick={event => { event.preventDefault(); onNavigate(item.id); }}><Icon name={item.icon} size={23} /><span>{item.label}</span></a>)}</nav>
+      <div className="rail-bottom"><button className={`rail-button${activeTab === 'settings' ? ' active' : ''}`} aria-label="Cài đặt" onClick={() => onNavigate('settings')}><Icon name="settings" size={23} /><span>Cài đặt</span></button><button className={`rail-profile${activeTab === 'profile' ? ' active' : ''}`} title="Hồ sơ cá nhân" onClick={() => onNavigate('profile')}>{initials(user.displayName)}</button></div>
+    </aside>
+    <header className="workspace-topbar"><div className="workspace-wordmark">LAN <strong>Media</strong><span className="workspace-divider" /><span>Không gian làm việc</span></div><div className="workspace-topbar-right"><span className={`connection-badge is-${websocketStatus}`}><span />{websocketStatus === 'connected' ? 'Đã kết nối LAN' : websocketStatus === 'connecting' ? 'Đang kết nối…' : 'Mất kết nối'}</span><button className="topbar-profile" onClick={() => onNavigate('profile')} title="Hồ sơ cá nhân"><span>{initials(user.displayName)}</span><strong>{user.displayName}</strong><Icon name="chevron" size={15} /></button></div></header>
+    <main id="workspace-content" className={activeTab === 'message' ? 'live-chat-area' : 'workspace-content'}>
+      {activeTab === 'message' ? <ChatPage userId={user.id} call={call} initialConversationId={chatId} websocketStatus={websocketStatus} /> : <>
+        {activeTab !== 'profile' && <header className="workspace-page-heading"><div><p className="eyebrow">KHÔNG GIAN CỦA BẠN</p><h1>{{ users: 'Kết nối với mọi người', calls: 'Một cuộc gọi, gần nhau hơn', files: 'Mọi tệp, một nơi', settings: 'Theo cách của bạn', profile: '', message: '' }[activeTab]}</h1><p>{{ users: 'Cùng một mạng. Luôn sẵn sàng chia sẻ.', calls: 'Trò chuyện trực tiếp bằng giọng nói hoặc video.', files: 'Tìm và chia sẻ tệp trong các cuộc trò chuyện.', settings: 'Quản lý kết nối, tài khoản và không gian làm việc.', profile: '', message: '' }[activeTab]}</p></div>{activeTab !== 'settings' && <button className="secondary-button" onClick={() => void load()} disabled={loading}><Icon name="wifi" size={16} />{loading ? 'Đang tải…' : 'Làm mới'}</button>}</header>}
+        {error && <div className="workspace-alert" role="alert"><Icon name="wifi" size={20} /><div><strong>Không thể tải dữ liệu</strong><p>{error}</p></div><button className="secondary-button" onClick={() => void load()}>Thử lại</button></div>}
+        {activeTab === 'profile' && <ProfilePage user={user} onLogout={onLogout} />}
+        {(activeTab === 'users' || activeTab === 'calls') && <>
+          <div className="overview-cards"><div className="overview-card"><span className="metric-icon"><Icon name="users" /></span><div><strong>{people.length}</strong><span>Thành viên trong danh bạ</span></div></div><div className="overview-card"><span className="metric-icon teal"><Icon name="wifi" /></span><div><strong>{people.filter(p => online.has(p.id)).length}</strong><span>Đang trực tuyến</span></div></div><div className="overview-card overview-tip"><span className="metric-icon"><Icon name={activeTab === 'calls' ? 'camera' : 'message'} /></span><p>{activeTab === 'calls' ? 'Chọn một người để bắt đầu cuộc gọi thoại hoặc video.' : 'Nhắn tin và chia sẻ tệp trực tiếp với thành viên.'}</p></div></div>
+          <section className="content-card"><div className="section-toolbar"><div><h2>{activeTab === 'calls' ? 'Bắt đầu cuộc gọi' : 'Danh bạ'}</h2><p>{filteredContacts.length} thành viên{query ? ' phù hợp' : ''}</p></div><label className="search-box"><Icon name="search" size={18} /><input aria-label="Tìm thành viên" value={query} onChange={e => setQuery(e.target.value)} placeholder="Tìm tên hoặc tài khoản…" /></label></div>
+            <div className="filter-row" aria-label="Lọc thành viên"><button className={`filter ${contactFilter === 'all' ? 'active' : ''}`} aria-pressed={contactFilter === 'all'} onClick={() => setContactFilter('all')}>Tất cả</button><button className={`filter ${contactFilter === 'online' ? 'active' : ''}`} aria-pressed={contactFilter === 'online'} onClick={() => setContactFilter('online')}>Trực tuyến</button></div>
+            {loading ? <div className="workspace-loading" role="status"><span className="loading-spinner" />Đang tải danh bạ…</div> : error ? null : filteredContacts.length ? <div className={activeTab === 'calls' ? 'call-contacts-list' : 'contacts-grid'}>{filteredContacts.map((person, i) => <article className={activeTab === 'calls' ? 'call-contact-row' : 'contact-card'} key={person.id}>{personAvatar(person, i)}<div className="contact-copy"><h3>{person.displayName}</h3><p>@{person.username}</p><span className={`member-status ${online.has(person.id) ? 'online' : ''}`}>{online.has(person.id) ? 'Đang trực tuyến' : 'Ngoại tuyến'}</span></div>{callActions(person)}</article>)}</div> : <Empty icon="users" title={query || contactFilter === 'online' ? 'Không tìm thấy thành viên' : 'Không gian đang chờ mọi người'}>{query ? 'Thử tìm bằng tên hoặc tài khoản khác.' : contactFilter === 'online' ? 'Chuyển sang Tất cả để xem các thành viên ngoại tuyến.' : 'Thành viên đăng ký trên máy chủ này sẽ xuất hiện ở đây.'}</Empty>}
+          </section>
+          {activeTab === 'calls' && <section className="content-card call-history"><div className="section-toolbar"><div><h2>Cuộc gọi gần đây</h2><p>Lịch sử trong phiên trên thiết bị này</p></div><div className="filter-row"><button className={`filter ${callFilter === 'all' ? 'active' : ''}`} onClick={() => setCallFilter('all')}>Tất cả</button><button className={`filter ${callFilter === 'missed' ? 'active' : ''}`} onClick={() => setCallFilter('missed')}>Chưa kết nối</button></div></div>{history.filter(item => callFilter === 'all' || item.missed).length ? <div>{history.filter(item => callFilter === 'all' || item.missed).map(item => <div className="history-row" key={item.id}><span className={`history-icon ${item.missed ? 'missed' : ''}`}><Icon name={item.type === 'video' ? 'camera' : 'call'} /></span><div><strong>{item.name}</strong><p>{item.missed ? 'Chưa kết nối' : item.incoming ? 'Cuộc gọi đến' : 'Cuộc gọi đi'}{item.duration > 0 ? ` · ${Math.floor(item.duration / 60)}:${String(item.duration % 60).padStart(2, '0')}` : ''}</p></div><time>{new Intl.DateTimeFormat('vi-VN', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }).format(item.time)}</time><button className="icon-button" title={`Gọi lại ${item.name}`} disabled={disabledCall} onClick={() => void startCall({ id: item.peerId, displayName: item.name }, item.type)}><Icon name="call" size={18} /></button></div>)}</div> : <Empty icon="call" title="Chưa có cuộc gọi">{callFilter === 'missed' ? 'Các cuộc gọi chưa kết nối sẽ xuất hiện ở đây.' : 'Bắt đầu kết nối với một người trong danh bạ.'}</Empty>}</section>}
+        </>}
+        {activeTab === 'files' && <div className="files-workspace"><aside className={`files-sidebar content-card${uploadPanelOpen ? ' show-upload' : ''}`}><div className="files-library-label"><span className="metric-icon"><Icon name="cloud" size={24} /></span><h2>Thư viện LAN</h2><p>{files.length} tệp · {bytes(files.reduce((sum, f) => sum + f.size, 0))}</p></div><button className="mobile-upload-toggle" aria-expanded={uploadPanelOpen} onClick={() => setUploadPanelOpen(p => !p)}><Icon name="upload" size={17} />Chia sẻ tệp</button><nav aria-label="Loại tệp" className="files-nav">{categories.map(cat => <button key={cat.id} className={`files-nav-item ${fileFilter === cat.id ? 'active' : ''}`} onClick={() => setFileFilter(cat.id)} aria-pressed={fileFilter === cat.id}><Icon name={cat.icon} size={18} /><span>{cat.label}</span><small>{files.filter(f => cat.id === 'all' || category(f.name) === cat.id).length}</small></button>)}</nav><div className="file-upload-panel"><label htmlFor="upload-conversation">Chia sẻ vào cuộc trò chuyện</label><select id="upload-conversation" value={uploadConversation} onChange={e => setUploadConversation(e.target.value)}><option value="">Chọn cuộc trò chuyện</option>{conversations.map(c => <option key={c.id} value={c.id}>{c.type === 'GROUP' ? c.name : c.members.find(m => m.userId !== user.id)?.displayName ?? 'Trò chuyện'}</option>)}</select><button className="primary-button" disabled={!uploadConversation || !!upload} onClick={() => fileInput.current?.click()}><Icon name="upload" size={18} />{upload ? 'Đang chia sẻ…' : 'Tải tệp lên'}</button><input ref={fileInput} type="file" hidden onChange={e => { void uploadFile(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} /><p>Tệp sẽ được gửi đến các thành viên trong cuộc trò chuyện đã chọn.</p>{upload && <div role="status"><strong>{upload.name}</strong><progress max={100} value={upload.percent} /><span>{upload.percent === undefined ? 'Đang tải…' : `${upload.percent}%`}</span></div>}</div></aside>
+          <section className="content-card file-results"><div className="section-toolbar"><div><h2>{categories.find(cat => cat.id === fileFilter)?.label}</h2><p>{filteredFiles.length} tệp</p></div><div className="file-tools"><label className="search-box"><Icon name="search" size={18} /><input aria-label="Tìm tệp" value={fileQuery} onChange={e => setFileQuery(e.target.value)} placeholder="Tìm tệp…" /></label><div className="view-switch"><button className={fileView === 'list' ? 'active' : ''} title="Dạng danh sách" aria-pressed={fileView === 'list'} onClick={() => setFileView('list')}><Icon name="list" size={18} /></button><button className={fileView === 'grid' ? 'active' : ''} title="Dạng lưới" aria-pressed={fileView === 'grid'} onClick={() => setFileView('grid')}><Icon name="grid" size={18} /></button></div></div></div>
+          {fileError && <div className="workspace-alert" role="alert"><p>{fileError}</p><button className="secondary-button" onClick={() => void loadFiles()}>Thử lại</button></div>}
+          {filesLoading ? <div className="workspace-loading" role="status"><span className="loading-spinner" />Đang tải tệp…</div> : fileError ? null : !filteredFiles.length ? <Empty icon="folder" title={fileQuery ? 'Không tìm thấy tệp' : 'Chưa có tệp nào'}>{fileQuery ? 'Thử một tên tệp hoặc người gửi khác.' : 'Tệp được chia sẻ trong cuộc trò chuyện sẽ xuất hiện tại đây.'}</Empty> : <div className={fileView === 'grid' ? 'files-grid-view' : 'files-list-view'}>{fileView === 'list' && <div className="files-list-header"><span>Tên tệp</span><span>Người chia sẻ</span><span>Ngày chia sẻ</span><span /></div>}{filteredFiles.map(file => <article key={file.id} className={fileView === 'grid' ? 'file-card' : 'files-list-row'}><div className="files-list-name"><span className={`file-icon ${category(file.name)}`}><Icon name={category(file.name) === 'media' ? 'image' : 'file'} size={23} /></span><div><strong title={file.name}>{file.name}</strong><small>{bytes(file.size)}</small></div></div><span className="files-meta-cell">{file.senderName}</span><time className="files-meta-cell">{new Date(file.createdAt).toLocaleDateString('vi-VN')}</time><button className="icon-button" title={`Tải xuống ${file.name}`} disabled={downloading === file.id} onClick={() => void download(file)}>{downloading === file.id ? <span className="loading-spinner" /> : <Icon name="download" size={18} />}</button></article>)}</div>}</section></div>}
+        {activeTab === 'settings' && <div className="settings-layout"><aside className="content-card settings-sidebar"><button className="settings-profile-mini" onClick={() => onNavigate('profile')}><span className="avatar avatar-violet">{initials(user.displayName)}</span><span><strong>{user.displayName}</strong><small>Xem hồ sơ cá nhân</small></span><Icon name="chevron" size={16} /></button><nav aria-label="Danh mục cài đặt" className="settings-nav">{sections.map(section => <button key={section.id} className={`settings-nav-item ${settingsSection === section.id ? 'active' : ''}`} aria-current={settingsSection === section.id ? 'page' : undefined} onClick={() => setSettingsSection(section.id)}><Icon name={section.icon} size={19} /><span>{section.label}</span></button>)}</nav><div className="settings-sidebar-note"><Icon name="shield" size={17} /><span>Cài đặt giao diện được lưu trên trình duyệt của bạn.</span></div></aside><section className="content-card settings-main">
+          {settingsSection === 'general' && <SettingsOverview onSelect={setSettingsSection} />}
+          {settingsSection === 'network' && <NetworkManagement websocketStatus={websocketStatus} />}
+          {settingsSection === 'notifications' && <div className="settings-section"><span className="section-icon"><Icon name="bell" size={24} /></span><h2>Thông báo</h2><p className="section-description">Chọn thông báo hiển thị trong ứng dụng khi bạn đang ở trang khác.</p><Toggle label="Tin nhắn mới" description="Hiển thị người gửi khi có tin nhắn mới." value={notifications.messages} onChange={() => setNotifications(p => ({ ...p, messages: !p.messages }))} /><Toggle label="Tệp được chia sẻ" description="Thông báo khi thành viên gửi một tệp." value={notifications.files} onChange={() => setNotifications(p => ({ ...p, files: !p.files }))} /><div className="settings-hint"><Icon name="check" size={18} />Các thay đổi được lưu tự động trên trình duyệt này.</div></div>}
+          {settingsSection === 'security' && <div className="settings-section"><span className="section-icon"><Icon name="shield" size={24} /></span><h2>Tài khoản & bảo mật</h2><p className="section-description">Thông tin tài khoản và các thiết bị đăng nhập.</p><div className="security-account"><span className="avatar avatar-violet">{initials(user.displayName)}</span><div><strong>{user.displayName}</strong><p>{user.email}</p></div></div><button className="secondary-button" onClick={() => setSettingsSection('network')}><Icon name="users" size={18} />Quản lý thiết bị & phiên đăng nhập</button><div className="settings-hint"><Icon name="shield" size={18} />Phiên đăng nhập được quản lý bởi máy chủ LAN Media.</div><button className="danger-button" onClick={onLogout}>Đăng xuất tài khoản</button></div>}
+          {settingsSection === 'appearance' && <div className="settings-section"><span className="section-icon"><Icon name="grid" size={24} /></span><h2>Giao diện</h2><p className="section-description">Tạo một không gian dễ chịu cho công việc mỗi ngày.</p><div className="theme-previews"><button className={`theme-preview ${!dark ? 'selected' : ''}`} aria-pressed={!dark} onClick={() => setDark(false)}><span className="theme-mini light"><i /><i /><i /></span><strong>Sáng</strong>{!dark && <Icon name="check" size={16} />}</button><button className={`theme-preview ${dark ? 'selected' : ''}`} aria-pressed={dark} onClick={() => setDark(true)}><span className="theme-mini dark"><i /><i /><i /></span><strong>Tối</strong>{dark && <Icon name="check" size={16} />}</button></div><Toggle label="Chế độ nhỏ gọn" description="Giảm khoảng cách trong danh sách để xem được nhiều hơn." value={compact} onChange={() => setCompact(p => !p)} /><h3 className="settings-subsection">Màu nhấn</h3><div className="accent-colors">{[{ value: '#6554d9', name: 'Tím' }, { value: '#3268cb', name: 'Xanh dương' }, { value: '#187d75', name: 'Xanh ngọc' }, { value: '#b34870', name: 'Hồng' }].map(color => <button key={color.value} className="accent-swatch" aria-label={color.name} aria-pressed={accent === color.value} style={{ background: color.value }} onClick={() => setAccent(color.value)}>{accent === color.value && <Icon name="check" size={20} />}</button>)}</div><h3 className="settings-subsection">Kích thước chữ</h3><div className="font-sizes"><button className={fontSize === 'standard' ? 'active' : ''} aria-pressed={fontSize === 'standard'} onClick={() => setFontSize('standard')}>Tiêu chuẩn</button><button className={fontSize === 'large' ? 'active' : ''} aria-pressed={fontSize === 'large'} onClick={() => setFontSize('large')}>Lớn</button></div><div className="settings-hint"><Icon name="check" size={18} />Đã lưu trên trình duyệt này.</div></div>}
+        </section></div>}
+      </>}
     </main>
-  );
+  </div>;
 }

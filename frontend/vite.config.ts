@@ -15,6 +15,8 @@ export default defineConfig(({ mode }) => {
     root: 'frontend',
     envDir: '..',
     plugins: [react()],
+    // Backend development settings in .env must not ship React's development runtime.
+    define: { 'process.env.NODE_ENV': JSON.stringify(mode === 'production' ? 'production' : 'development') },
     build: {
       outDir: 'dist',
       emptyOutDir: false,
