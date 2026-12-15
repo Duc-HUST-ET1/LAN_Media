@@ -10,7 +10,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   reporter: [['list']],
-  outputDir: '.ui-review/test-results',
+  outputDir: process.env.LAN_MEDIA_LIVE_UI === '1' ? '.ui-review/live-test-results' : '.ui-review/test-results',
   use: {
     baseURL: process.env.UI_BASE_URL || protocol + '://localhost:' + (process.env.FRONTEND_PORT || '5173'),
     ignoreHTTPSErrors: true,

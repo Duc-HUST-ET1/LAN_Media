@@ -84,12 +84,13 @@ export default function CallDialog({ call, contacts }: { call: CallController; c
     {!active && call.error && <div className="call-error-toast" role="alert"><span>{call.error}</span><button aria-label="Đóng thông báo cuộc gọi" onClick={call.dismissError}><Icon name="x" size={18} /></button></div>}
     <dialog ref={dialog} className="call-dialog" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); setConfirmEnd(p => !p); }}>
       <audio ref={audio} autoPlay />
-      {active && <div className="call-surface">
+      {active && <div className={`call-surface${video && !incoming ? ' call-surface--video' : ' call-surface--voice'}`}>
         <header className="call-header"><div className="call-header-identity"><span className="call-brand-icon"><Icon name={video ? 'camera' : 'call'} size={22} /></span><div><p className="call-eyebrow">LAN MEDIA · {video ? 'CUỘC GỌI VIDEO' : 'CUỘC GỌI THOẠI'}</p><div className="call-connection"><span className={connected ? 'connected' : ''} /><span role="status">{status}</span>{connected && <time>{duration}</time>}</div></div></div><button className="call-close" aria-label="Đóng cuộc gọi" onClick={() => setConfirmEnd(true)}><Icon name="x" size={20} /></button></header>
         {call.error && <div className="call-inline-error" role="alert">{call.error}</div>}
         {audioBlocked && <div className="call-audio-notice" role="status"><span>Trình duyệt đang chặn âm thanh.</span><button onClick={() => void toggleAudio()}>Bật âm thanh</button></div>}
         {confirmEnd ? <div className="call-confirm"><span className="call-confirm-icon"><Icon name="call" size={30} /></span><h2 id={titleId}>{incoming ? 'Từ chối cuộc gọi?' : 'Kết thúc cuộc gọi?'}</h2><p>{incoming ? 'Bạn có thể liên hệ lại từ trang Cuộc gọi.' : `Bạn đang trong cuộc gọi với ${name}.`}</p><div><button className="call-confirm-button" data-confirm-focus onClick={() => setConfirmEnd(false)}>Quay lại</button><button className="call-confirm-button danger" onClick={() => incoming ? call.reject() : call.end()}>{incoming ? 'Từ chối' : 'Kết thúc'}</button></div></div> : <>
           <div className={`call-stage${video && !incoming ? ' is-video' : ''}`}>
+            {!(video && !incoming) && <div className="call-invitation"><span className="call-invitation-kicker">{incoming ? 'MỘT KẾT NỐI ĐANG ĐẾN' : 'KHÔNG GIAN TRÒ CHUYỆN'}</span><p>Gần nhau.<br /><span>Qua từng cuộc gọi.</span></p><div className="call-invitation-note"><Icon name="wifi" size={16} />Kết nối trong mạng nội bộ của bạn</div></div>}
             {video && !incoming && <video ref={remoteVideo} autoPlay playsInline muted className="call-main-video" hidden={!remoteHasVideo} aria-label={`Video của ${name}`} />}
             <div className={`call-identity${video && !incoming && remoteHasVideo ? ' over-video' : ''}`}>
               {!(video && !incoming && remoteHasVideo) && <div className={`call-avatar${!connected ? ' is-ringing' : ''}`} aria-hidden="true">{initials(name)}</div>}
@@ -98,7 +99,7 @@ export default function CallDialog({ call, contacts }: { call: CallController; c
             </div>
             {video && !incoming && <div className="call-local-preview"><video ref={localVideo} autoPlay playsInline muted hidden={call.cameraOff || !localHasVideo} aria-label="Video của bạn" />{(call.cameraOff || !localHasVideo) && <div className="call-local-fallback"><Icon name={call.cameraOff ? 'video-off' : 'user'} size={25} /><span>{call.cameraOff ? 'Camera đã tắt' : 'Camera chưa sẵn sàng'}</span></div>}<span className="call-local-label">Bạn{call.muted ? ' · Mic đã tắt' : ''}</span></div>}
           </div>
-          <footer className="call-footer">{incoming ? <div className="call-controls incoming">
+          <footer className="call-footer"><span className="call-footer-note"><Icon name={video ? 'camera' : 'call'} size={15} />{video ? 'Không gian video' : 'Không gian thoại'}</span>{incoming ? <div className="call-controls incoming">
             <button className="call-control end" onClick={call.reject}><span><Icon name="call" /></span><small>Từ chối</small></button><button className="call-control accept" data-call-focus onClick={() => void accept()} disabled={accepting}><span>{accepting ? <i className="loading-spinner" /> : <Icon name={video ? 'camera' : 'call'} />}</span><small>{accepting ? 'Đang nhận…' : 'Trả lời'}</small></button>
           </div> : <div className="call-controls">
             <button className={`call-control${call.muted ? ' off' : ''}`} disabled={!localAudio} onClick={call.toggleMute} aria-pressed={call.muted} aria-label={call.muted ? 'Bật mic' : 'Tắt mic'}><span><Icon name="mic" />{call.muted && <i className="control-slash" />}</span><small>{call.muted ? 'Bật mic' : 'Tắt mic'}</small></button>
