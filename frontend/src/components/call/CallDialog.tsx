@@ -1,170 +1,114 @@
-import { useEffect, useRef, useState } from 'react';
-import type { CallController } from '../../hooks/useCall';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { AuthUser } from '../../api/AuthApi';
+import type { CallController } from '../../hooks/useCall';
+import Icon from '../common/Icon';
 
-const icons = {
-  mic: (
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 1 1-6 0V6a3 3 0 0 1 3-3Zm-7 9a7 7 0 0 0 14 0M12 19v3m-4 0h8" /><path d="M12 19v3" /></svg>
-  ),
-  camera: (
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 10l5-3v10l-5-3" /><rect x="3" y="6" width="12" height="12" rx="2" /></svg>
-  ),
-  chat: (
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 1 18 0v5a2 2 0 0 1-2 2h-5l-5 3v-3H5a2 2 0 0 1-2-2z" /></svg>
-  ),
-  screen: (
-    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M9 20h6" /></svg>
-  ),
-  hangup: (
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15.5c-1.4 0-2.8-.2-4.1-.7a1.8 1.8 0 0 0-1.7.4l-2.4 2.4a16.4 16.4 0 0 1-7.2-7.2l2.4-2.4a1.8 1.8 0 0 0 .4-1.7A16.5 16.5 0 0 1 8.5 3c0-.8-.6-1.5-1.3-1.5H4.7A1.7 1.7 0 0 0 3 3.2c0 8.9 7.2 16.1 16.1 16.1a1.7 1.7 0 0 0 1.7-1.7v-2.5c0-.8-.6-1.5-1.5-1.5Z" /></svg>
-  ),
-  close: (
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-  ),
-  sound: (
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Zm6 6a6 6 0 0 1-6 6M17 3a10 10 0 0 1 0 18" /></svg>
-  )
-} as const;
-
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'LA';
-  return parts.slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('').slice(0, 2) || 'LA';
+function useVideoAvailable(stream: MediaStream | null) {
+  const [available, setAvailable] = useState(false);
+  useEffect(() => {
+    if (!stream) { setAvailable(false); return; }
+    const observed = new Set<MediaStreamTrack>();
+    const update = () => {
+      for (const track of stream.getVideoTracks()) if (!observed.has(track)) { observed.add(track); track.addEventListener('mute', update); track.addEventListener('unmute', update); track.addEventListener('ended', update); }
+      setAvailable(stream.getVideoTracks().some(track => track.readyState === 'live' && !track.muted && track.enabled));
+    };
+    stream.addEventListener('addtrack', update); stream.addEventListener('removetrack', update); update();
+    return () => { stream.removeEventListener('addtrack', update); stream.removeEventListener('removetrack', update); for (const track of observed) { track.removeEventListener('mute', update); track.removeEventListener('unmute', update); track.removeEventListener('ended', update); } };
+  }, [stream]);
+  return available;
 }
-
+function initials(name: string) { return name.trim().split(/\s+/).slice(-2).map(p => p[0]).join('').toUpperCase() || 'LM'; }
 export default function CallDialog({ call, contacts }: { call: CallController; contacts: AuthUser[] }) {
+  const active = call.call;
+  const isOpen = !!active;
+  const incoming = !!active?.incoming;
+  const video = active?.type === 'video';
+  const connected = !!active?.connectedAt;
+  const name = contacts.find(p => p.id === active?.peerId)?.displayName ?? active?.peerName ?? 'Thành viên LAN';
+  const dialog = useRef<HTMLDialogElement>(null);
   const localVideo = useRef<HTMLVideoElement>(null);
   const remoteVideo = useRef<HTMLVideoElement>(null);
-  const remoteAudio = useRef<HTMLAudioElement>(null);
-  const [remoteAudioMuted, setRemoteAudioMuted] = useState(false);
-  const [audioPlaybackBlocked, setAudioPlaybackBlocked] = useState(false);
-
-  useEffect(() => { if (call.local && localVideo.current) localVideo.current.srcObject = call.local; }, [call.local]);
-  useEffect(() => { if (call.remote && remoteVideo.current) remoteVideo.current.srcObject = call.remote; }, [call.remote]);
+  const audio = useRef<HTMLAudioElement>(null);
+  const [audioMuted, setAudioMuted] = useState(false);
+  const [audioBlocked, setAudioBlocked] = useState(false);
+  const [accepting, setAccepting] = useState(false);
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const titleId = useId();
+  const remoteHasVideo = useVideoAvailable(call.remote);
+  const localHasVideo = useVideoAvailable(call.local);
   useEffect(() => {
-    if (!call.remote || !remoteAudio.current) return;
-    const audio = remoteAudio.current;
-    audio.srcObject = call.remote;
-    audio.muted = remoteAudioMuted;
-    void audio.play()
-      .then(() => setAudioPlaybackBlocked(false))
-      .catch(() => setAudioPlaybackBlocked(true));
-  }, [call.remote, remoteAudioMuted]);
+    const element = dialog.current;
+    if (!element || !isOpen) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    setAudioMuted(false); setAudioBlocked(false); setConfirmEnd(false); setAccepting(false);
+    if (!element.open) element.showModal();
+    return () => { element.close(); document.body.style.overflow = overflow; if (previous?.isConnected) previous.focus({ preventScroll: true }); };
+  }, [isOpen]);
   useEffect(() => {
-    setRemoteAudioMuted(false);
-    setAudioPlaybackBlocked(false);
-  }, [call.call?.callId]);
-
-  async function toggleRemoteAudio() {
-    const audio = remoteAudio.current;
-    if (!audio) return;
-    if (remoteAudioMuted || audioPlaybackBlocked) {
-      audio.muted = false;
-      setRemoteAudioMuted(false);
-      try {
-        await audio.play();
-        setAudioPlaybackBlocked(false);
-      } catch {
-        setAudioPlaybackBlocked(true);
-      }
-      return;
+    const frame = requestAnimationFrame(() => dialog.current?.querySelector<HTMLButtonElement>(confirmEnd ? '[data-confirm-focus]' : '[data-call-focus]')?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(frame);
+  }, [confirmEnd, incoming, isOpen]);
+  useEffect(() => {
+    const element = localVideo.current;
+    if (element) { element.srcObject = call.local; if (call.local) void element.play().catch(() => undefined); }
+    return () => { if (element) element.srcObject = null; };
+  }, [call.local, incoming, video, isOpen, confirmEnd]);
+  useEffect(() => {
+    const element = remoteVideo.current;
+    if (element) { element.srcObject = call.remote; if (call.remote) void element.play().catch(() => undefined); }
+    return () => { if (element) element.srcObject = null; };
+  }, [call.remote, incoming, video, isOpen, confirmEnd]);
+  useEffect(() => {
+    const element = audio.current;
+    let cancelled = false;
+    if (element) {
+      element.srcObject = call.remote; element.muted = audioMuted;
+      if (call.remote) void element.play().then(() => { if (!cancelled) setAudioBlocked(false); }).catch(() => { if (!cancelled) setAudioBlocked(true); });
     }
-    audio.muted = true;
-    setRemoteAudioMuted(true);
+    return () => { cancelled = true; if (element) element.srcObject = null; };
+  }, [call.remote, audioMuted, isOpen]);
+  async function toggleAudio() {
+    const element = audio.current; if (!element) return;
+    if (audioMuted || audioBlocked) { element.muted = false; setAudioMuted(false); try { await element.play(); setAudioBlocked(false); } catch { setAudioBlocked(true); } }
+    else { element.muted = true; setAudioMuted(true); }
   }
-
-  if (!call.call) return call.error ? <div className="call-toast" role="alert"><span>{call.error}</span><button type="button" onClick={call.dismissError} aria-label="Đóng thông báo">×</button></div> : null;
-
-  const active = call.call;
-  const peerName = contacts.find((item) => item.id === active.peerId)?.displayName ?? active.peerName;
-  const isIncoming = active.incoming;
-  const durationLabel = active.connectedAt ? ` · ${String(Math.floor(call.duration / 60)).padStart(2, '0')}:${String(call.duration % 60).padStart(2, '0')}` : '';
-
-  return (
-    <div className={`call-overlay ${active.type === 'video' ? 'is-video' : ''}`} role="dialog" aria-modal="true" aria-label={`${active.type} call`}>
-      <section className="call-card">
-        <header className="call-header">
-          <div className="call-brand">
-            <span className="call-brand-mark">L</span>
-            <span>LAN-Media</span>
-          </div>
-
-          <div className="call-status-pill">
-            <span className={`call-status-dot${isIncoming ? ' is-ringing' : ''}`} />
-            <span>{isIncoming ? 'Cuộc gọi đến' : active.connectedAt ? 'Cuộc gọi đang diễn ra' : active.phase === 'Ringing...' ? 'Đang đổ chuông' : 'Đang kết nối'}</span>
-          </div>
-
-          <button type="button" className="call-minimize" aria-label={isIncoming ? 'Từ chối cuộc gọi' : 'Đóng cuộc gọi'} onClick={() => call.end()}>
-            {icons.close}
-          </button>
-        </header>
-        <audio ref={remoteAudio} autoPlay playsInline aria-label="Âm thanh cuộc gọi" />
-
-        <div className="call-main">
-          <div className="call-center-panel">
-            {active.type === 'video' && !isIncoming ? (
-              <div className="call-video-stage">
-                <video ref={remoteVideo} autoPlay playsInline muted />
-                <video ref={localVideo} autoPlay muted playsInline className="call-local-video" />
-              </div>
-            ) : (
-              <div className={`call-avatar-shell${isIncoming ? ' is-ringing' : ''}`}>
-                <div className="call-avatar large">{initials(peerName)}</div>
-              </div>
-            )}
-
-            <div className="call-name-wrap">
-              <h2>{peerName}</h2>
-              <p>{isIncoming ? `đang gọi ${active.type === 'voice' ? 'thoại' : 'video'} cho bạn` : `${active.type === 'voice' ? 'Cuộc gọi thoại' : 'Cuộc gọi video'}${durationLabel}`}</p>
+  async function accept() { if (accepting) return; setAccepting(true); try { await call.accept(); } finally { setAccepting(false); } }
+  const phase = active?.phase.toLowerCase() ?? '';
+  const status = incoming ? 'Cuộc gọi đến' : connected ? 'Đã kết nối' : phase.includes('ringing') ? 'Đang đổ chuông…' : phase.includes('connecting') ? 'Đang kết nối…' : 'Đang gọi…';
+  const duration = `${String(Math.floor(call.duration / 60)).padStart(2, '0')}:${String(call.duration % 60).padStart(2, '0')}`;
+  const localAudio = !!call.local?.getAudioTracks().some(track => track.readyState === 'live');
+  const localCamera = !!call.local?.getVideoTracks().some(track => track.readyState === 'live');
+  return <>
+    {!active && call.error && <div className="call-error-toast" role="alert"><span>{call.error}</span><button aria-label="Đóng thông báo cuộc gọi" onClick={call.dismissError}><Icon name="x" size={18} /></button></div>}
+    <dialog ref={dialog} className="call-dialog" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); setConfirmEnd(p => !p); }}>
+      <audio ref={audio} autoPlay />
+      {active && <div className={`call-surface${video && !incoming ? ' call-surface--video' : ' call-surface--voice'}`}>
+        <header className="call-header"><div className="call-header-identity"><span className="call-brand-icon"><Icon name={video ? 'camera' : 'call'} size={22} /></span><div><p className="call-eyebrow">LAN MEDIA · {video ? 'CUỘC GỌI VIDEO' : 'CUỘC GỌI THOẠI'}</p><div className="call-connection"><span className={connected ? 'connected' : ''} /><span role="status">{status}</span>{connected && <time>{duration}</time>}</div></div></div><button className="call-close" aria-label="Đóng cuộc gọi" onClick={() => setConfirmEnd(true)}><Icon name="x" size={20} /></button></header>
+        {call.error && <div className="call-inline-error" role="alert">{call.error}</div>}
+        {audioBlocked && <div className="call-audio-notice" role="status"><span>Trình duyệt đang chặn âm thanh.</span><button onClick={() => void toggleAudio()}>Bật âm thanh</button></div>}
+        {confirmEnd ? <div className="call-confirm"><span className="call-confirm-icon"><Icon name="call" size={30} /></span><h2 id={titleId}>{incoming ? 'Từ chối cuộc gọi?' : 'Kết thúc cuộc gọi?'}</h2><p>{incoming ? 'Bạn có thể liên hệ lại từ trang Cuộc gọi.' : `Bạn đang trong cuộc gọi với ${name}.`}</p><div><button className="call-confirm-button" data-confirm-focus onClick={() => setConfirmEnd(false)}>Quay lại</button><button className="call-confirm-button danger" onClick={() => incoming ? call.reject() : call.end()}>{incoming ? 'Từ chối' : 'Kết thúc'}</button></div></div> : <>
+          <div className={`call-stage${video && !incoming ? ' is-video' : ''}`}>
+            {!(video && !incoming) && <div className="call-invitation"><span className="call-invitation-kicker">{incoming ? 'MỘT KẾT NỐI ĐANG ĐẾN' : 'KHÔNG GIAN TRÒ CHUYỆN'}</span><p>Gần nhau.<br /><span>Qua từng cuộc gọi.</span></p><div className="call-invitation-note"><Icon name="wifi" size={16} />Kết nối trong mạng nội bộ của bạn</div></div>}
+            {video && !incoming && <video ref={remoteVideo} autoPlay playsInline muted className="call-main-video" hidden={!remoteHasVideo} aria-label={`Video của ${name}`} />}
+            <div className={`call-identity${video && !incoming && remoteHasVideo ? ' over-video' : ''}`}>
+              {!(video && !incoming && remoteHasVideo) && <div className={`call-avatar${!connected ? ' is-ringing' : ''}`} aria-hidden="true">{initials(name)}</div>}
+              <h2 id={titleId}>{name}</h2>
+              {!(video && !incoming && remoteHasVideo) && <p>{incoming ? `muốn gọi ${video ? 'video' : 'thoại'} cho bạn` : connected ? video ? 'Đang chờ hình ảnh từ đối phương' : 'Cuộc gọi đang diễn ra' : phase.includes('connecting') ? 'Đang thiết lập cuộc gọi…' : 'Đang chờ đối phương trả lời'}</p>}
             </div>
-
-            {isIncoming
-              ? <p className="call-incoming-hint">Trả lời để bắt đầu cuộc gọi</p>
-              : <div className="call-signal-bars" aria-label="Signal quality"><span /><span /><span /><span /><span /></div>}
+            {video && !incoming && <div className="call-local-preview"><video ref={localVideo} autoPlay playsInline muted hidden={call.cameraOff || !localHasVideo} aria-label="Video của bạn" />{(call.cameraOff || !localHasVideo) && <div className="call-local-fallback"><Icon name={call.cameraOff ? 'video-off' : 'user'} size={25} /><span>{call.cameraOff ? 'Camera đã tắt' : 'Camera chưa sẵn sàng'}</span></div>}<span className="call-local-label">Bạn{call.muted ? ' · Mic đã tắt' : ''}</span></div>}
           </div>
-
-          {!isIncoming && <div className="call-local-mini">
-            <div className="call-avatar small">{initials('Bạn')}</div>
-            <span>Bạn</span>
-          </div>}
-        </div>
-
-        {isIncoming ? <div className="call-toolbar call-toolbar--incoming">
-          <button type="button" className="call-tool call-tool-danger" onClick={() => call.reject()} aria-label="Từ chối cuộc gọi">
-            {icons.hangup}
-            <span>Từ chối</span>
-          </button>
-          <button type="button" className="call-tool call-tool-accept" onClick={() => void call.accept()} aria-label="Trả lời cuộc gọi">
-            {icons.mic}
-            <span>Trả lời</span>
-          </button>
-        </div> : <div className="call-toolbar">
-          <button type="button" className={`call-tool ${call.muted ? 'is-muted' : ''}`} onClick={call.toggleMute} aria-label={call.muted ? 'Bật mic' : 'Tắt mic'}>
-            {icons.mic}
-            <span>{call.muted ? 'Bật mic' : 'Mic'}</span>
-          </button>
-
-          {active.type === 'video' && <button type="button" className={`call-tool ${call.cameraOff ? 'is-muted' : ''}`} onClick={call.toggleCamera} aria-label={call.cameraOff ? 'Bật camera' : 'Tắt camera'}>
-            {icons.camera}
-            <span>{call.cameraOff ? 'Bật camera' : 'Camera'}</span>
-          </button>}
-
-          <button type="button" className="call-tool">
-            {icons.chat}
-            <span>Chia sẻ</span>
-          </button>
-
-          <button type="button" className={`call-tool ${remoteAudioMuted || audioPlaybackBlocked ? 'is-muted' : ''}`} onClick={() => void toggleRemoteAudio()} disabled={!call.remote} aria-label={remoteAudioMuted || audioPlaybackBlocked ? 'Bật âm thanh' : 'Tắt âm thanh'}>
-            {icons.sound}
-            <span>{remoteAudioMuted || audioPlaybackBlocked ? 'Bật âm thanh' : 'Tắt âm thanh'}</span>
-          </button>
-
-          <button type="button" className="call-tool call-tool-danger" onClick={() => call.end()} aria-label="Kết thúc cuộc gọi">
-            {icons.hangup}
-            <span>Kết thúc</span>
-          </button>
-        </div>}
-      </section>
-    </div>
-  );
+          <footer className="call-footer"><span className="call-footer-note"><Icon name={video ? 'camera' : 'call'} size={15} />{video ? 'Không gian video' : 'Không gian thoại'}</span>{incoming ? <div className="call-controls incoming">
+            <button className="call-control end" onClick={call.reject}><span><Icon name="call" /></span><small>Từ chối</small></button><button className="call-control accept" data-call-focus onClick={() => void accept()} disabled={accepting}><span>{accepting ? <i className="loading-spinner" /> : <Icon name={video ? 'camera' : 'call'} />}</span><small>{accepting ? 'Đang nhận…' : 'Trả lời'}</small></button>
+          </div> : <div className="call-controls">
+            <button className={`call-control${call.muted ? ' off' : ''}`} disabled={!localAudio} onClick={call.toggleMute} aria-pressed={call.muted} aria-label={call.muted ? 'Bật mic' : 'Tắt mic'}><span><Icon name="mic" />{call.muted && <i className="control-slash" />}</span><small>{call.muted ? 'Bật mic' : 'Tắt mic'}</small></button>
+            {video && <button className={`call-control${call.cameraOff ? ' off' : ''}`} disabled={!localCamera} onClick={call.toggleCamera} aria-pressed={call.cameraOff} aria-label={call.cameraOff ? 'Bật camera' : 'Tắt camera'}><span><Icon name={call.cameraOff ? 'video-off' : 'camera'} /></span><small>{call.cameraOff ? 'Bật camera' : 'Tắt camera'}</small></button>}
+            <button className={`call-control${audioMuted ? ' off' : ''}`} disabled={!call.remote} onClick={() => void toggleAudio()} aria-pressed={audioMuted} aria-label={audioMuted || audioBlocked ? 'Bật âm thanh' : 'Tắt âm thanh'}><span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m11 5-6 4H2v6h3l6 4V5ZM15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14" /></svg>{audioMuted && <i className="control-slash" />}</span><small>{audioMuted ? 'Bật âm thanh' : 'Âm thanh'}</small></button>
+            <button className="call-control end" data-call-focus onClick={() => call.end()}><span><Icon name="call" /></span><small>Kết thúc</small></button>
+          </div>}</footer>
+        </>}
+      </div>}
+    </dialog>
+  </>;
 }

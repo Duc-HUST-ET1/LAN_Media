@@ -1,42 +1,23 @@
 import { useState, type FormEvent } from 'react';
+import { configuredServerUrl, saveServerUrl, testServerUrl } from '../../api/ServerConfig';
+import { AuthLayout, PasswordField } from './AuthLayout';
+import Icon from '../../components/common/Icon';
 import './LoginPage.css';
-import { configuredServerUrl,saveServerUrl,testServerUrl } from '../../api/ServerConfig';
-
-interface LoginPageProps {
-  onLogin: (identifier: string, password: string) => Promise<void>;
-  onNavigate: (path: '/register') => void;
-}
-
-export default function LoginPage({ onLogin, onNavigate }: LoginPageProps) {
+export default function LoginPage({ onLogin, onNavigate }: { onLogin: (identifier: string, password: string) => Promise<void>; onNavigate: (path: '/register') => void }) {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [server,setServer]=useState(configuredServerUrl());
-  const [serverFeedback,setServerFeedback]=useState('');
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError('');
-    setSubmitting(true);
-    try { await onLogin(identifier, password); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : 'Login failed.'); }
-    finally { setSubmitting(false); }
-  }
-
-  return (
-    <section className="auth-panel">
-      <p className="eyebrow">WELCOME BACK</p>
-      <h1>Sign in to LAN-Media</h1>
-      <p className="auth-description">Use your username or email to continue.</p>
-      <details style={{marginBottom:16}}><summary>Server connection</summary><label>LAN-Media URL<input value={server} onChange={event=>setServer(event.target.value)} placeholder="http://192.168.1.20:3000" /></label><button type="button" className="secondary-button" onClick={async()=>{try{const result=await testServerUrl(server);saveServerUrl(result.url);setServerFeedback(`Connected in ${result.elapsedMs} ms. Reloading…`);location.reload();}catch(reason){setServerFeedback(reason instanceof Error?reason.message:'Connection failed.');}}}>Test and save</button>{serverFeedback&&<p role="status">{serverFeedback}</p>}<small>Automatic UDP discovery is unavailable in standard web browsers.</small></details>
-      <form className="auth-form" onSubmit={handleSubmit}>
-        <label>Username or email<input autoComplete="username" onChange={(event) => setIdentifier(event.target.value)} required value={identifier} /></label>
-        <label>Password<input autoComplete="current-password" onChange={(event) => setPassword(event.target.value)} required type="password" value={password} /></label>
-        {error && <p className="form-error" role="alert">{error}</p>}
-        <button className="primary-button" disabled={submitting} type="submit">{submitting ? 'Signing in…' : 'Sign in'}</button>
-      </form>
-      <p className="auth-switch">New to this server? <button onClick={() => onNavigate('/register')} type="button">Create an account</button></p>
-    </section>
-  );
+  const [busy, setBusy] = useState(false);
+  const [server, setServer] = useState(configuredServerUrl);
+  const [serverFeedback, setServerFeedback] = useState('');
+  const [serverBusy, setServerBusy] = useState(false);
+  async function submit(event: FormEvent) { event.preventDefault(); if (busy) return; setError(''); setBusy(true); try { await onLogin(identifier.trim(), password); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Không thể đăng nhập. Hãy thử lại.'); } finally { setBusy(false); } }
+  async function test(save = false) { setServerBusy(true); setServerFeedback(''); try { const result = await testServerUrl(server.trim() || location.origin); if (save) { saveServerUrl(result.url === location.origin ? '' : result.url); location.reload(); } else setServerFeedback(`Kết nối thành công trong ${result.elapsedMs} ms.`); } catch (cause) { setServerFeedback(cause instanceof Error ? cause.message : 'Không thể kết nối máy chủ.'); } finally { setServerBusy(false); } }
+  return <AuthLayout title="Chào mừng trở lại" description="Đăng nhập để tiếp tục cuộc trò chuyện cùng mọi người.">
+    <form className="auth-form" onSubmit={submit} aria-busy={busy}><label htmlFor="login-identifier">Tên đăng nhập hoặc email<input id="login-identifier" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="Nhập tên đăng nhập hoặc email" value={identifier} onChange={e => setIdentifier(e.target.value)} required disabled={busy} /></label>
+      <PasswordField id="login-password" name="password" label="Mật khẩu" placeholder="Nhập mật khẩu của bạn" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required disabled={busy} />
+      {error && <p className="auth-alert" role="alert">{error}</p>}<button className="auth-submit" disabled={busy} type="submit">{busy && <span className="loading-spinner" />}{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
+    </form><p className="auth-switch">Chưa có tài khoản? <button type="button" onClick={() => onNavigate('/register')} disabled={busy}>Tạo tài khoản</button></p>
+    <details className="auth-server-settings"><summary><span><Icon name="wifi" size={16} />Kết nối máy chủ</span><Icon name="chevron" size={15} /></summary><div className="auth-server-content"><p>Sử dụng địa chỉ máy chủ do người quản lý mạng cung cấp.</p><label htmlFor="server-url">Địa chỉ máy chủ<input id="server-url" type="url" value={server} onChange={e => setServer(e.target.value)} placeholder={location.origin} disabled={serverBusy} /></label><div className="auth-server-actions"><button type="button" className="secondary-button" onClick={() => void test()} disabled={serverBusy}>{serverBusy ? 'Đang kiểm tra…' : 'Kiểm tra'}</button><button type="button" className="secondary-button" onClick={() => void test(true)} disabled={serverBusy}>Kiểm tra & lưu</button></div>{serverFeedback && <p role="status">{serverFeedback}</p>}{configuredServerUrl() && <button className="auth-reset-server" onClick={() => { saveServerUrl(''); location.reload(); }}>Dùng địa chỉ trang hiện tại</button>}</div></details>
+  </AuthLayout>;
 }

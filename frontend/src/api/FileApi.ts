@@ -7,7 +7,7 @@ export const FileApi = {
   upload(conversationId: string, file: File, onProgress: (progress: TransferProgress) => void): Promise<ChatMessage> {
     return new Promise((resolve, reject) => {
       const request = new XMLHttpRequest();
-      request.open('POST', '/api/files/upload');
+      request.open('POST', apiUrl('/api/files/upload'));
       request.withCredentials = true;
       request.setRequestHeader('X-Conversation-Id', conversationId);
       request.upload.onprogress = event => onProgress({ loaded: event.loaded, total: event.lengthComputable ? event.total : undefined, percent: event.lengthComputable ? Math.round(event.loaded / event.total * 100) : undefined });

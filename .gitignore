@@ -19,3 +19,7 @@ uploads/*
 !storage/videos/.gitkeep
 !storage/temporary/.gitkeep
 data/
+
+.ui-review/
+playwright-report/
+test-results/
