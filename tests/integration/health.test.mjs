@@ -5,6 +5,7 @@ import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import WebSocket from 'ws';
+import { createTempDatabase, stop } from './temp-database.mjs';
 
 async function unusedPort() {
   const server = createServer();
@@ -27,12 +28,13 @@ async function waitFor(url, child) {
 }
 
 test('backend health API and LAN binding respond through the frontend proxy', async (t) => {
+  const database = await createTempDatabase();
   const backendPort = await unusedPort();
   const frontendPort = await unusedPort();
-  const env = { ...process.env, HOST: '0.0.0.0', PORT: String(backendPort), FRONTEND_PORT: String(frontendPort), LAN_MEDIA_TEST_HTTP: 'true' };
+  const env = { ...process.env, HOST: '0.0.0.0', PORT: String(backendPort), FRONTEND_PORT: String(frontendPort), LAN_MEDIA_TEST_HTTP: 'true', DB_FILE: database.file };
   const backend = spawn(process.execPath, ['--watch', 'backend/dist/main.js'], { env, stdio: 'ignore' });
   const frontend = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--config', 'frontend/vite.config.ts', '--host', '127.0.0.1', '--port', String(frontendPort), '--strictPort'], { env, stdio: 'ignore' });
-  t.after(() => { backend.kill(); frontend.kill(); });
+  t.after(async () => { await Promise.all([stop(backend), stop(frontend)]); await database.remove(); });
 
   const page = await waitFor(`http://127.0.0.1:${frontendPort}/`, frontend);
   const html = await page.text();

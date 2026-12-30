@@ -1,99 +1,102 @@
-import type { Database } from '../Database.js';
+import { sqlNow } from '../Database.js';
 
-const statements = [
-  `CREATE TABLE IF NOT EXISTS users (
-    id CHAR(36) NOT NULL PRIMARY KEY,
-    username VARCHAR(32) NOT NULL,
-    email VARCHAR(254) NOT NULL,
-    password_hash VARCHAR(255) NOT NULL,
-    display_name VARCHAR(80) NOT NULL,
-    avatar VARCHAR(2048) NULL,
-    role ENUM('USER', 'ADMIN') NOT NULL DEFAULT 'USER',
-    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-    UNIQUE KEY uq_users_username (username),
-    UNIQUE KEY uq_users_email (email),
-    KEY idx_users_role_created (role, created_at)
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`,
-  `CREATE TABLE IF NOT EXISTS devices (
-    id CHAR(36) NOT NULL PRIMARY KEY,
-    user_id CHAR(36) NOT NULL,
-    name VARCHAR(120) NOT NULL,
-    device_type VARCHAR(32) NOT NULL,
-    lan_ip VARCHAR(45) NULL,
-    last_seen_at DATETIME(3) NULL,
-    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    CONSTRAINT fk_devices_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-    KEY idx_devices_user (user_id)
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`,
-  `CREATE TABLE IF NOT EXISTS sessions (
-    id CHAR(36) NOT NULL PRIMARY KEY,
-    user_id CHAR(36) NOT NULL,
-    token_hash CHAR(64) NOT NULL,
-    expires_at DATETIME(3) NOT NULL,
-    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    revoked_at DATETIME(3) NULL,
-    UNIQUE KEY uq_sessions_token_hash (token_hash),
-    KEY idx_sessions_user_active (user_id, revoked_at, expires_at),
-    CONSTRAINT fk_sessions_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`,
-  `CREATE TABLE IF NOT EXISTS conversations (
-    id CHAR(36) NOT NULL PRIMARY KEY,
-    type ENUM('DIRECT', 'GROUP') NOT NULL,
-    title VARCHAR(160) NULL,
-    created_by CHAR(36) NOT NULL,
-    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-    CONSTRAINT fk_conversations_creator FOREIGN KEY (created_by) REFERENCES users(id),
-    KEY idx_conversations_updated (updated_at)
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`,
-  `CREATE TABLE IF NOT EXISTS conversation_members (
-    conversation_id CHAR(36) NOT NULL,
-    user_id CHAR(36) NOT NULL,
-    joined_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    PRIMARY KEY (conversation_id, user_id),
-    CONSTRAINT fk_conversation_members_conversation FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE,
-    CONSTRAINT fk_conversation_members_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-    KEY idx_conversation_members_user (user_id)
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`,
-  `CREATE TABLE IF NOT EXISTS messages (
-    id CHAR(36) NOT NULL PRIMARY KEY,
-    conversation_id CHAR(36) NOT NULL,
-    sender_id CHAR(36) NOT NULL,
-    body TEXT NOT NULL,
-    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    CONSTRAINT fk_messages_conversation FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE,
-    CONSTRAINT fk_messages_sender FOREIGN KEY (sender_id) REFERENCES users(id),
-    KEY idx_messages_conversation_created (conversation_id, created_at)
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`,
-  `CREATE TABLE IF NOT EXISTS files (
-    id CHAR(36) NOT NULL PRIMARY KEY,
-    owner_id CHAR(36) NOT NULL,
-    original_name VARCHAR(255) NOT NULL,
-    storage_path VARCHAR(1024) NOT NULL,
-    media_type VARCHAR(127) NOT NULL,
-    size_bytes BIGINT UNSIGNED NOT NULL,
-    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    CONSTRAINT fk_files_owner FOREIGN KEY (owner_id) REFERENCES users(id),
-    KEY idx_files_owner_created (owner_id, created_at)
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`,
-  `CREATE TABLE IF NOT EXISTS calls (
-    id CHAR(36) NOT NULL PRIMARY KEY,
-    conversation_id CHAR(36) NULL,
-    caller_id CHAR(36) NOT NULL,
-    callee_id CHAR(36) NOT NULL,
-    call_type ENUM('VOICE', 'VIDEO') NOT NULL,
-    status VARCHAR(24) NOT NULL,
-    started_at DATETIME(3) NULL,
-    ended_at DATETIME(3) NULL,
-    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    CONSTRAINT fk_calls_conversation FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE SET NULL,
-    CONSTRAINT fk_calls_caller FOREIGN KEY (caller_id) REFERENCES users(id),
-    CONSTRAINT fk_calls_callee FOREIGN KEY (callee_id) REFERENCES users(id),
-    KEY idx_calls_users_created (caller_id, callee_id, created_at)
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`,
-];
+export const sql = `
+CREATE TABLE users (
+  id TEXT NOT NULL PRIMARY KEY,
+  username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  password_hash TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  avatar TEXT NULL,
+  role TEXT NOT NULL DEFAULT 'USER' CHECK (role IN ('USER', 'ADMIN')),
+  created_at TEXT NOT NULL DEFAULT (${sqlNow}),
+  updated_at TEXT NOT NULL DEFAULT (${sqlNow})
+);
 
-export async function up(database: Database): Promise<void> {
-  for (const statement of statements) await database.execute(statement);
-}
+CREATE TABLE devices (
+  id TEXT NOT NULL PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  device_type TEXT NOT NULL,
+  browser_info TEXT NULL,
+  lan_ip TEXT NULL,
+  last_seen_at TEXT NULL,
+  last_active_at TEXT NULL,
+  created_at TEXT NOT NULL DEFAULT (${sqlNow}),
+  updated_at TEXT NOT NULL DEFAULT (${sqlNow})
+);
+CREATE INDEX idx_devices_user ON devices (user_id);
+
+CREATE TABLE sessions (
+  id TEXT NOT NULL PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  device_id TEXT NULL REFERENCES devices(id) ON DELETE SET NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (${sqlNow}),
+  revoked_at TEXT NULL
+);
+CREATE INDEX idx_sessions_user_active ON sessions (user_id, revoked_at, expires_at);
+CREATE INDEX idx_sessions_device_active ON sessions (device_id, revoked_at, expires_at);
+
+CREATE TABLE conversations (
+  id TEXT NOT NULL PRIMARY KEY,
+  type TEXT NOT NULL CHECK (type IN ('DIRECT', 'GROUP')),
+  name TEXT NULL,
+  created_by TEXT NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (${sqlNow}),
+  updated_at TEXT NOT NULL DEFAULT (${sqlNow})
+);
+CREATE INDEX idx_conversations_updated ON conversations (updated_at);
+CREATE INDEX idx_conversations_creator ON conversations (created_by);
+
+CREATE TABLE conversation_members (
+  conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  member_role TEXT NOT NULL DEFAULT 'MEMBER' CHECK (member_role IN ('MEMBER', 'ADMIN')),
+  joined_at TEXT NOT NULL DEFAULT (${sqlNow}),
+  left_at TEXT NULL,
+  PRIMARY KEY (conversation_id, user_id)
+);
+CREATE INDEX idx_conversation_members_user ON conversation_members (user_id);
+
+CREATE TABLE messages (
+  id TEXT NOT NULL PRIMARY KEY,
+  conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  sender_id TEXT NOT NULL REFERENCES users(id),
+  type TEXT NOT NULL DEFAULT 'TEXT' CHECK (type IN ('TEXT', 'FILE')),
+  content TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (${sqlNow}),
+  updated_at TEXT NOT NULL DEFAULT (${sqlNow})
+);
+CREATE INDEX idx_messages_conversation_created ON messages (conversation_id, created_at);
+CREATE INDEX idx_messages_sender_created ON messages (sender_id, created_at);
+
+CREATE TABLE files (
+  id TEXT NOT NULL PRIMARY KEY,
+  owner_id TEXT NOT NULL REFERENCES users(id),
+  conversation_id TEXT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  message_id TEXT NULL UNIQUE REFERENCES messages(id) ON DELETE SET NULL,
+  original_name TEXT NOT NULL,
+  storage_path TEXT NOT NULL,
+  media_type TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL CHECK (size_bytes >= 0),
+  created_at TEXT NOT NULL DEFAULT (${sqlNow})
+);
+CREATE INDEX idx_files_owner_created ON files (owner_id, created_at);
+CREATE INDEX idx_files_conversation_created ON files (conversation_id, created_at);
+
+CREATE TABLE calls (
+  id TEXT NOT NULL PRIMARY KEY,
+  conversation_id TEXT NULL REFERENCES conversations(id) ON DELETE SET NULL,
+  caller_id TEXT NOT NULL REFERENCES users(id),
+  callee_id TEXT NOT NULL REFERENCES users(id),
+  call_type TEXT NOT NULL CHECK (call_type IN ('VOICE', 'VIDEO')),
+  status TEXT NOT NULL,
+  started_at TEXT NULL,
+  ended_at TEXT NULL,
+  created_at TEXT NOT NULL DEFAULT (${sqlNow})
+);
+CREATE INDEX idx_calls_caller_created ON calls (caller_id, created_at);
+CREATE INDEX idx_calls_callee_created ON calls (callee_id, created_at);
+`;

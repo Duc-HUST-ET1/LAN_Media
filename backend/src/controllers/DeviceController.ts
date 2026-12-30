@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { ApiError } from '../core/errors/ApiError.js';
-import { database } from '../core/database/Database.js';
+import { database, sqlNow } from '../core/database/Database.js';
 import { DeviceRepository } from '../repositories/DeviceRepository.js';
 import { SessionRepository } from '../repositories/SessionRepository.js';
 import { connectionManager } from '../websocket/ConnectionManager.js';
@@ -23,9 +23,9 @@ export async function renameDevice(request: Request,response: Response): Promise
 }
 export async function revokeDeviceSession(request: Request,response: Response): Promise<void> {
   const id=deviceId(request),userId=user(response).id;
-  const owned=await database.query<{id:string}&import('mysql2/promise').RowDataPacket>('SELECT id FROM devices WHERE id=? AND user_id=?',[id,userId]);
+  const owned=await database.query<{id:string}>('SELECT id FROM devices WHERE id=? AND user_id=?',[id,userId]);
   if(!owned.length) throw new ApiError(404,'Device not found.');
-  const rows=await database.query<{id:string}&import('mysql2/promise').RowDataPacket>(`SELECT id FROM sessions WHERE device_id=? AND user_id=? AND revoked_at IS NULL AND expires_at>UTC_TIMESTAMP(3)`,[id,userId]);
+  const rows=await database.query<{id:string}>(`SELECT id FROM sessions WHERE device_id=? AND user_id=? AND revoked_at IS NULL AND expires_at>${sqlNow}`,[id,userId]);
   for(const row of rows) { await sessions.revokeSessionById(row.id,userId); connectionManager.closeSession(row.id); }
   response.json({revoked:rows.length});
 }

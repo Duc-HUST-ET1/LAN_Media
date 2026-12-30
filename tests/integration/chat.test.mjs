@@ -1,4 +1,3 @@
-import 'dotenv/config';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
@@ -6,6 +5,7 @@ import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import WebSocket from 'ws';
+import { createTempDatabase, stop } from './temp-database.mjs';
 
 async function unusedPort() {
   const server = createServer();
@@ -20,7 +20,7 @@ async function waitForHealth(url, child) {
     try { const response = await fetch(`${url}/api/health`); if (response.status === 200) return; } catch { /* Wait for startup. */ }
     await delay(250);
   }
-  throw new Error('MySQL backend did not become ready.');
+  throw new Error('Backend did not become ready.');
 }
 async function register(baseUrl, username) {
   const response = await fetch(`${baseUrl}/api/auth/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, email: `${username}@example.test`, password: 'TestPassword123!', displayName: username }) });
@@ -44,17 +44,9 @@ function connect(url, cookie) {
 }
 
 test('authenticated WebSocket chat, presence and persistent conversations work', async t => {
-  let database;
-  try {
-    const mysql = await import('mysql2/promise');
-    database = await mysql.createConnection({ host: process.env.DB_HOST ?? '127.0.0.1', port: Number(process.env.DB_PORT ?? 3306), database: process.env.DB_NAME, user: process.env.DB_USER, password: process.env.DB_PASSWORD, connectTimeout: 2500 });
-    await database.ping();
-  } catch {
-    await database?.end().catch(() => {});
-    t.skip('MySQL is not configured/reachable; Phase 3 chat integration requires the Phase 2 database.'); return;
-  }
+  const database = await createTempDatabase();
   const port = await unusedPort();
-  const backend = spawn(process.execPath, ['backend/dist/main.js'], { env: { ...process.env, HOST: '127.0.0.1', PORT: String(port) }, stdio: 'ignore' });
+  const backend = spawn(process.execPath, ['backend/dist/main.js'], { env: { ...process.env, HOST: '127.0.0.1', PORT: String(port), DB_FILE: database.file }, stdio: 'ignore' });
   const baseUrl = `http://127.0.0.1:${port}`;
   const wsUrl = `ws://127.0.0.1:${port}/ws`;
   const suffix = randomUUID().replaceAll('-', '').slice(0, 10);
@@ -62,12 +54,8 @@ test('authenticated WebSocket chat, presence and persistent conversations work',
   let alice; let bob; let socketA; let socketA2; let socketB; let directId; let groupId;
   t.after(async () => {
     for (const socket of [socketA, socketA2, socketB]) if (socket?.readyState === WebSocket.OPEN) socket.close();
-    backend.kill();
-    if (database) {
-      await database.execute('DELETE FROM conversations WHERE created_by IN (SELECT id FROM users WHERE username IN (?, ?))', [nameA, nameB]);
-      await database.execute('DELETE FROM users WHERE username IN (?, ?)', [nameA, nameB]);
-      await database.end();
-    }
+    await stop(backend);
+    await database.remove();
   });
   await waitForHealth(baseUrl, backend);
   alice = await register(baseUrl, nameA); bob = await register(baseUrl, nameB);

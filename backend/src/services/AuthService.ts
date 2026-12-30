@@ -1,4 +1,5 @@
 import { appConfig } from '../core/config/AppConfig.js';
+import { isUniqueViolation } from '../core/database/DatabaseErrors.js';
 import { ApiError } from '../core/errors/ApiError.js';
 import { PasswordHasher } from '../core/security/PasswordHasher.js';
 import { TokenManager } from '../core/security/TokenManager.js';
@@ -23,10 +24,6 @@ function requireString(value: unknown, field: string): string {
     throw new ApiError(400, `${field} is required.`);
   }
   return value;
-}
-
-function isDuplicateEntry(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ER_DUP_ENTRY';
 }
 
 export class AuthService {
@@ -62,7 +59,7 @@ export class AuthService {
       const created = await this.users.createUser({ username, email, displayName, passwordHash: await this.passwordHasher.hash(password) });
       return await this.createSession(created.id, toPublicUser(created), input, userAgent);
     } catch (error) {
-      if (isDuplicateEntry(error)) throw new ApiError(409, 'Username or email is already in use.');
+      if (isUniqueViolation(error)) throw new ApiError(409, 'Username or email is already in use.');
       throw error;
     }
   }

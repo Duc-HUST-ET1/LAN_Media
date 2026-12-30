@@ -1,45 +1,65 @@
-import mysql, { type Pool, type ResultSetHeader, type RowDataPacket } from 'mysql2/promise';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { databaseConfig } from '../config/DatabaseConfig.js';
 
-export type SqlValue = string | number | Date | Buffer | null;
+export type SqlValue = string | number | Date | null;
+export interface ExecuteResult { affectedRows: number; }
+
+/** Timestamps are stored as UTC ISO 8601 text, so they sort and compare correctly as strings. */
+export const sqlNow = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
+
+const bind = (values: SqlValue[]) => values.map(value => value instanceof Date ? value.toISOString() : value);
 
 export class Database {
-  private readonly pool: Pool;
+  private connection: DatabaseSync | null = null;
 
-  constructor() {
-    this.pool = mysql.createPool({
-      ...databaseConfig,
-      waitForConnections: true,
-      connectionLimit: 10,
-      queueLimit: 0,
-      charset: 'utf8mb4',
-      timezone: 'Z',
-      enableKeepAlive: true,
-      connectTimeout: 5000,
-    });
+  constructor(private readonly file: string = databaseConfig.file) {}
+
+  async query<T>(sql: string, values: SqlValue[] = []): Promise<T[]> {
+    return this.open().prepare(sql).all(...bind(values)) as T[];
   }
 
-  async query<T extends RowDataPacket>(sql: string, values: SqlValue[] = []): Promise<T[]> {
-    const [rows] = await this.pool.execute<(T & RowDataPacket)[]>(sql, values);
-    return rows;
+  async execute(sql: string, values: SqlValue[] = []): Promise<ExecuteResult> {
+    const result = this.open().prepare(sql).run(...bind(values));
+    return { affectedRows: Number(result.changes) };
   }
 
-  async execute(sql: string, values: SqlValue[] = []): Promise<ResultSetHeader> {
-    const [result] = await this.pool.execute<ResultSetHeader>(sql, values);
-    return result;
-  }
-
-  async ping(): Promise<void> {
-    const connection = await this.pool.getConnection();
+  /** Runs several statements atomically: either all of them apply or none do. */
+  async executeScript(sql: string): Promise<void> {
+    const connection = this.open();
+    connection.exec('BEGIN IMMEDIATE');
     try {
-      await connection.ping();
-    } finally {
-      connection.release();
+      connection.exec(sql);
+      connection.exec('COMMIT');
+    } catch (error) {
+      if (connection.isTransaction) connection.exec('ROLLBACK');
+      throw error;
     }
   }
 
+  async ping(): Promise<void> {
+    this.open().prepare('SELECT 1').get();
+  }
+
   async close(): Promise<void> {
-    await this.pool.end();
+    this.connection?.close();
+    this.connection = null;
+  }
+
+  // Opened on first use so an unusable file leaves the API in degraded mode instead of crashing it.
+  private open(): DatabaseSync {
+    if (this.connection) return this.connection;
+    mkdirSync(dirname(this.file), { recursive: true });
+    const connection = new DatabaseSync(this.file);
+    try {
+      connection.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;');
+    } catch (error) {
+      connection.close();
+      throw error;
+    }
+    this.connection = connection;
+    return connection;
   }
 }
 

@@ -18,11 +18,11 @@ Set `DISCOVERY_ENABLED=true` to listen on UDP port 30301 (or your configured por
 - `DELETE /api/devices/:deviceId/session` revokes all active sessions for the owned device and closes matching WebSockets.
 - `GET /api/network/status` reports server availability, database health, WebSocket service availability, listening port, local IPv4 addresses, uptime and timestamp. It does not disclose secrets.
 
-Migration `004_device_session_schema` links existing device records to sessions and adds activity metadata without deleting existing application data. Device activity writes are throttled to once every five minutes per authenticated session. Online means an authenticated WebSocket is active for a device session. Last seen is updated on authenticated API activity. Network status describes server-side API/database health and measured API response time; it does not infer Wi-Fi signal, gateway or Internet health.
+The `sessions.device_id` column links sessions to device records, which also hold activity metadata. Device activity writes are throttled to once every five minutes per authenticated session. Online means an authenticated WebSocket is active for a device session. Last seen is updated on authenticated API activity. Network status describes server-side API/database health and measured API response time; it does not infer Wi-Fi signal, gateway or Internet health.
 
 ## Manual acceptance
 
-1. Start MySQL and LAN-Media with `npm run dev` (or Docker Compose); note the backend `PORT` and allow it on the private LAN firewall.
+1. Start LAN-Media with `npm run dev` (or Docker Compose); note the backend `PORT` and allow it on the private LAN firewall.
 2. Open the frontend. At sign-in, enter `http://<server-LAN-IP>:<PORT>` under **Server connection**.
 3. Select **Test and save**; verify reachability and reload.
 4. For native UDP discovery, enable the responder, allow `DISCOVERY_PORT/UDP`, and send the version 1 request above from a client on the same subnet. Standard browsers cannot perform this step.

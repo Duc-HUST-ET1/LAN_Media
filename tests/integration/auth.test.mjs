@@ -1,10 +1,10 @@
-import 'dotenv/config';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
+import { createTempDatabase, stop } from './temp-database.mjs';
 import { PasswordHasher } from '../../backend/dist/core/security/PasswordHasher.js';
 
 async function unusedPort() {
@@ -25,30 +25,13 @@ async function waitForHealth(url, child) {
     } catch { /* The backend can still be applying its migration. */ }
     await delay(250);
   }
-  throw new Error('MySQL did not become ready for the authentication integration test.');
+  throw new Error('The database did not become ready for the authentication integration test.');
 }
 
-test('register, login, protected session, duplicate errors and logout persist in MySQL', async (t) => {
-  const mysql = await import('mysql2/promise');
-  let database;
-  try {
-    database = await mysql.createConnection({
-      host: process.env.DB_HOST ?? '127.0.0.1',
-      port: Number(process.env.DB_PORT ?? 3306),
-      database: process.env.DB_NAME,
-      user: process.env.DB_USER,
-      password: process.env.DB_PASSWORD,
-      connectTimeout: 2500,
-    });
-    await database.ping();
-  } catch {
-    await database?.end().catch(() => {});
-    t.skip('MySQL is not configured/reachable; set DB_* and create the database before running database integration tests.');
-    return;
-  }
-
+test('register, login, protected session, duplicate errors and logout persist in SQLite', async (t) => {
+  const database = await createTempDatabase();
   const port = await unusedPort();
-  const env = { ...process.env, HOST: '127.0.0.1', PORT: String(port) };
+  const env = { ...process.env, HOST: '127.0.0.1', PORT: String(port), DB_FILE: database.file };
   const backend = spawn(process.execPath, ['backend/dist/main.js'], { env, stdio: 'ignore' });
   const baseUrl = `http://127.0.0.1:${port}`;
   const suffix = randomUUID().replaceAll('-', '').slice(0, 10);
@@ -58,12 +41,8 @@ test('register, login, protected session, duplicate errors and logout persist in
   let userId;
 
   t.after(async () => {
-    backend.kill();
-    if (database) {
-      await database.execute('DELETE s FROM sessions s JOIN users u ON u.id = s.user_id WHERE u.username = ?', [username]);
-      await database.execute('DELETE FROM users WHERE username = ?', [username]);
-      await database.end();
-    }
+    await stop(backend);
+    await database.remove();
   });
 
   await waitForHealth(baseUrl, backend);
@@ -87,7 +66,7 @@ test('register, login, protected session, duplicate errors and logout persist in
   assert.equal('password' in registrationBody, false);
   assert.equal('passwordHash' in registrationBody.user, false);
   assert.equal('password_hash' in registrationBody.user, false);
-  const [userRows] = await database.execute('SELECT password_hash FROM users WHERE id = ?', [userId]);
+  const userRows = database.query('SELECT password_hash FROM users WHERE id = ?', userId);
   const passwordHash = userRows[0]?.password_hash;
   assert.notEqual(passwordHash, password);
   assert.equal(await new PasswordHasher().verify(password, passwordHash), true);
@@ -121,7 +100,7 @@ test('register, login, protected session, duplicate errors and logout persist in
   const cookiePair = setCookie.split(';')[0];
   const rawToken = decodeURIComponent(cookiePair.slice(cookiePair.indexOf('=') + 1));
   const tokenHash = createHash('sha256').update(rawToken).digest('hex');
-  const [sessionRows] = await database.execute('SELECT token_hash FROM sessions WHERE user_id = ? AND token_hash = ?', [userId, tokenHash]);
+  const sessionRows = database.query('SELECT token_hash FROM sessions WHERE user_id = ? AND token_hash = ?', userId, tokenHash);
   assert.equal(sessionRows.length, 1);
 
   const current = await fetch(`${baseUrl}/api/auth/me`, { headers: { Cookie: cookiePair } });

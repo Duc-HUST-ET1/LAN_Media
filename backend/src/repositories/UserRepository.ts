@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import type { RowDataPacket } from 'mysql2/promise';
 import type { Database } from '../core/database/Database.js';
 import type { User, UserRecord, UserRole } from '../models/User.js';
 
-interface UserRow extends RowDataPacket {
+interface UserRow {
   id: string;
   username: string;
   email: string;
@@ -11,9 +10,13 @@ interface UserRow extends RowDataPacket {
   display_name: string;
   avatar: string | null;
   role: UserRole;
-  created_at: Date;
-  updated_at: Date;
+  created_at: string;
+  updated_at: string;
 }
+
+// SQLite compares text by code point, which misplaces Vietnamese names, so sort here instead.
+const collator = new Intl.Collator('vi');
+const byName = (a: User, b: User) => collator.compare(a.displayName, b.displayName) || collator.compare(a.username, b.username);
 
 function toRecord(row: UserRow): UserRecord {
   return {
@@ -24,8 +27,8 @@ function toRecord(row: UserRow): UserRecord {
     displayName: row.display_name,
     avatar: row.avatar,
     role: row.role,
-    createdAt: row.created_at.toISOString(),
-    updatedAt: row.updated_at.toISOString(),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 
@@ -56,13 +59,13 @@ export class UserRepository {
   }
 
   async listPublicExcept(userId: string): Promise<User[]> {
-    const rows = await this.database.query<UserRow>(`SELECT ${columns} FROM users WHERE id <> ? ORDER BY display_name, username`, [userId]);
-    return rows.map((row) => toPublicUser(toRecord(row)));
+    const rows = await this.database.query<UserRow>(`SELECT ${columns} FROM users WHERE id <> ?`, [userId]);
+    return rows.map((row) => toPublicUser(toRecord(row))).sort(byName);
   }
 
   async listPublic(): Promise<User[]> {
-    const rows = await this.database.query<UserRow>(`SELECT ${columns} FROM users ORDER BY display_name, username`);
-    return rows.map((row) => toPublicUser(toRecord(row)));
+    const rows = await this.database.query<UserRow>(`SELECT ${columns} FROM users`);
+    return rows.map((row) => toPublicUser(toRecord(row))).sort(byName);
   }
 
   async findByUsername(username: string): Promise<UserRecord | null> {

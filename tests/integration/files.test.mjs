@@ -1,4 +1,3 @@
-import 'dotenv/config';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdir, rm } from 'node:fs/promises';
@@ -8,6 +7,7 @@ import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import WebSocket from 'ws';
+import { createTempDatabase, stop } from './temp-database.mjs';
 
 async function unusedPort() {
   const server = createServer();
@@ -54,31 +54,19 @@ async function upload(baseUrl, cookie, conversationId, name, content, mimeType =
 }
 
 test('authenticated file transfer persists metadata, broadcasts metadata, enforces membership and cleans rejected uploads', async t => {
-  let database;
-  try {
-    const mysql = await import('mysql2/promise');
-    database = await mysql.createConnection({ host: process.env.DB_HOST ?? '127.0.0.1', port: Number(process.env.DB_PORT ?? 3306), database: process.env.DB_NAME, user: process.env.DB_USER, password: process.env.DB_PASSWORD, connectTimeout: 2500 });
-    await database.ping();
-  } catch {
-    await database?.end().catch(() => {});
-    t.skip('MySQL is not configured/reachable; file transfer integration requires the Phase 2 database.'); return;
-  }
+  const database = await createTempDatabase();
   const port = await unusedPort();
   const suffix = randomUUID().replaceAll('-', '').slice(0, 10);
   const names = [`p4a_${suffix}`, `p4b_${suffix}`, `p4c_${suffix}`];
   const uploadDirectory = resolve('storage', `integration-uploads-${suffix}`);
   await mkdir(uploadDirectory, { recursive: true });
-  const backend = spawn(process.execPath, ['backend/dist/main.js'], { env: { ...process.env, HOST: '127.0.0.1', PORT: String(port), MAX_FILE_SIZE: '1048576', UPLOAD_DIR: uploadDirectory, ALLOWED_FILE_TYPES: '*' }, stdio: 'ignore' });
+  const backend = spawn(process.execPath, ['backend/dist/main.js'], { env: { ...process.env, HOST: '127.0.0.1', PORT: String(port), DB_FILE: database.file, MAX_FILE_SIZE: '1048576', UPLOAD_DIR: uploadDirectory, ALLOWED_FILE_TYPES: '*' }, stdio: 'ignore' });
   const baseUrl = `http://127.0.0.1:${port}`;
   let alice; let bob; let charlie; let socketB;
   t.after(async () => {
     if (socketB?.readyState === WebSocket.OPEN) socketB.close();
-    backend.kill();
-    if (database) {
-      await database.execute('DELETE FROM conversations WHERE created_by IN (SELECT id FROM users WHERE username IN (?, ?, ?))', names);
-      await database.execute('DELETE FROM users WHERE username IN (?, ?, ?)', names);
-      await database.end();
-    }
+    await stop(backend);
+    await database.remove();
     await rm(uploadDirectory, { recursive: true, force: true });
   });
   await waitForHealth(baseUrl, backend);
@@ -97,7 +85,7 @@ test('authenticated file transfer persists metadata, broadcasts metadata, enforc
   assert.equal('binary' in event.payload.message, false);
   assert.equal(message.type, 'FILE');
 
-  const [fileRows] = await database.execute('SELECT owner_id, conversation_id, message_id, storage_path, size_bytes FROM files WHERE id = ?', [message.file.id]);
+  const fileRows = database.query('SELECT owner_id, conversation_id, message_id, storage_path, size_bytes FROM files WHERE id = ?', message.file.id);
   assert.equal(fileRows.length, 1);
   assert.equal(fileRows[0].owner_id, alice.user.id);
   assert.equal(fileRows[0].conversation_id, directId);
@@ -148,12 +136,12 @@ test('authenticated file transfer persists metadata, broadcasts metadata, enforc
   const malicious = await upload(baseUrl, alice.cookie, directId, '../..\\passwd', Buffer.from('safe key'));
   assert.equal(malicious.status, 201, await malicious.clone().text());
   const maliciousMessage = (await malicious.json()).message;
-  const [safeRows] = await database.execute('SELECT original_name, storage_path FROM files WHERE id = ?', [maliciousMessage.file.id]);
+  const safeRows = database.query('SELECT original_name, storage_path FROM files WHERE id = ?', maliciousMessage.file.id);
   assert.doesNotMatch(safeRows[0].storage_path, /[\\/]|\.\./);
   assert.doesNotMatch(safeRows[0].original_name, /[\\/]|\.\./);
 
   const rejected = await upload(baseUrl, alice.cookie, directId, 'oversized.txt', Buffer.alloc(1048577, 1));
   assert.equal(rejected.status, 413);
-  const [oversizedRows] = await database.execute('SELECT COUNT(*) AS count FROM files WHERE conversation_id = ? AND original_name = ?', [directId, 'oversized.txt']);
+  const oversizedRows = database.query('SELECT COUNT(*) AS count FROM files WHERE conversation_id = ? AND original_name = ?', directId, 'oversized.txt');
   assert.equal(Number(oversizedRows[0].count), 0);
 });
