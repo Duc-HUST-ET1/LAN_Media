@@ -21,9 +21,6 @@
   --accent: var(--muted);
   --accent-foreground: var(--foreground);
   --ring: var(--primary-text);
-  --night: #0f172a;
-  --night-raised: #26334f;
-  --live: #f97316;
   --ok: #047857;
   --ok-dot: #10b981;
   --destructive: #c81e1e;

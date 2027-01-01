@@ -43,6 +43,11 @@ import { PhoneOutgoing } from '@phosphor-icons/react/dist/csr/PhoneOutgoing';
 import { PhoneX } from '@phosphor-icons/react/dist/csr/PhoneX';
 import { Moon } from '@phosphor-icons/react/dist/csr/Moon';
 import { Sun } from '@phosphor-icons/react/dist/csr/Sun';
+import { ArrowsIn } from '@phosphor-icons/react/dist/csr/ArrowsIn';
+import { ArrowsOut } from '@phosphor-icons/react/dist/csr/ArrowsOut';
+import { CellSignalFull } from '@phosphor-icons/react/dist/csr/CellSignalFull';
+import { CellSignalLow } from '@phosphor-icons/react/dist/csr/CellSignalLow';
+import { CellSignalMedium } from '@phosphor-icons/react/dist/csr/CellSignalMedium';
 import { Plus } from '@phosphor-icons/react/dist/csr/Plus';
 import { ShieldCheck } from '@phosphor-icons/react/dist/csr/ShieldCheck';
 import { SidebarSimple } from '@phosphor-icons/react/dist/csr/SidebarSimple';
@@ -73,6 +78,7 @@ const icons = {
   'edit': PencilSimple,
   'eye': Eye,
   'eye-off': EyeSlash,
+  'expand': ArrowsOut,
   'file': File,
   'file-audio': FileAudio,
   'file-code': FileCode,
@@ -109,6 +115,10 @@ const icons = {
   'server': HardDrives,
   'settings': GearSix,
   'shield': ShieldCheck,
+  'shrink': ArrowsIn,
+  'signal-full': CellSignalFull,
+  'signal-low': CellSignalLow,
+  'signal-medium': CellSignalMedium,
   'speaker': SpeakerHigh,
   'speaker-off': SpeakerSlash,
   'sun': Sun,

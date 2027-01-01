@@ -115,7 +115,7 @@ for (const viewport of [{ width: 1440, height: 960 }, { width: 390, height: 844 
         app.emit({ type: 'incoming_call', payload: { callId: 'ui-call', callerId: people[0].id, callerName: people[0].displayName, callType: type } });
         const modal = page.getByRole('dialog');
         await expect(modal).toBeVisible();
-        await expect(modal.getByText('Cuộc gọi đến', { exact: true })).toBeVisible();
+        await expect(modal.getByText(type === 'video' ? 'Cuộc gọi video đến' : 'Cuộc gọi thoại đến', { exact: true })).toBeVisible();
         await page.screenshot({ path: '.ui-review/screenshots/' + device + '-incoming-' + type + '.png' });
         if (type === 'voice') { await modal.getByRole('button', { name: 'Từ chối', exact: true }).click(); await expect(modal).not.toBeVisible(); continue; }
         await modal.getByRole('button', { name: 'Trả lời', exact: true }).click();
@@ -134,8 +134,8 @@ for (const viewport of [{ width: 1440, height: 960 }, { width: 390, height: 844 
         }
         await page.screenshot({ path: '.ui-review/screenshots/' + device + '-active-video.png' });
         await page.keyboard.press('Escape');
-        await expect(modal.getByRole('heading', { name: 'Kết thúc cuộc gọi?' })).toBeVisible();
-        await modal.getByRole('button', { name: 'Quay lại', exact: true }).click();
+        await expect(page.getByRole('alertdialog').getByRole('heading', { name: 'Kết thúc cuộc gọi?' })).toBeVisible();
+        await page.getByRole('alertdialog').getByRole('button', { name: 'Quay lại', exact: true }).click();
         await modal.getByRole('button', { name: 'Kết thúc', exact: true }).click();
         await expect(modal).not.toBeVisible();
       }
@@ -144,6 +144,7 @@ for (const viewport of [{ width: 1440, height: 960 }, { width: 390, height: 844 
       app.emit({ type: 'call_error', error: { code: 'BUSY', message: 'Thành viên đang bận. Hãy thử lại sau.' } });
       await expect(page.getByRole('dialog')).not.toBeVisible();
       await expect(page.locator('[data-sonner-toast]')).toContainText('Thành viên đang bận');
+      await expect(page.getByRole('button', { name: 'Gọi thoại cho Nguyễn Minh Anh' })).toBeFocused();
       expect(app.errors).toEqual([]);
     });
     test('empty and failed loading states on every main page', async ({ page }) => {
