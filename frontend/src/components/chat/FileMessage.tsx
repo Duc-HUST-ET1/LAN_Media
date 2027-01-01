@@ -1,5 +1,6 @@
 import type { ChatFile } from '../../api/ChatApi';
 import type { TransferProgress } from '../../api/FileApi';
+import FileIcon from '../common/FileIcon';
 import Icon from '../common/Icon';
 
 export interface DownloadState extends TransferProgress { status: 'downloading' | 'complete' | 'failed'; error?: string; }
@@ -12,14 +13,16 @@ function formatSize(size: number): string {
 }
 
 export function FileMessage({ file, state, onDownload }: { file: ChatFile; state?: DownloadState; onDownload: () => void }) {
+  const downloading = state?.status === 'downloading';
   return <div className="chat-file-card">
-    <div className="chat-file-icon" aria-hidden="true"><Icon name="file" size={21} /></div>
-    <div className="chat-file-details"><strong title={file.name}>{file.name}</strong><small>{formatSize(file.size)} · {file.mimeType}</small>
-      {state?.status === 'downloading' && <><progress max={100} value={state.percent} /><small role="status">{state.percent === undefined ? `Đã tải ${formatSize(state.loaded)}` : `${state.percent}%`} {state.total ? `· ${formatSize(state.loaded)} / ${formatSize(state.total)}` : ''}</small></>}
-      {state?.status === 'complete' && <small role="status">Đã tải xong</small>}
-      {state?.status === 'failed' && <small className="chat-file-error" role="alert">{state.error ?? 'Không thể tải tệp.'}</small>}
+    <FileIcon name={file.name} size={32} />
+    <div className="chat-file-details"><strong title={`${file.name} (${file.mimeType})`}>{file.name}</strong>
+      {downloading ? <><progress max={100} value={state.percent} /><small className="numeric" role="status">{state.percent === undefined ? `Đã tải ${formatSize(state.loaded)}` : `${state.percent}%`}{state.total ? `, ${formatSize(state.loaded)} / ${formatSize(state.total)}` : ''}</small></>
+        : state?.status === 'complete' ? <small role="status">Đã tải xong</small>
+        : state?.status === 'failed' ? <small className="form-error" role="alert">{state.error ?? 'Không tải được tệp.'}</small>
+        : <small>{formatSize(file.size)}</small>}
     </div>
-    <button className="chat-file-download" type="button" onClick={onDownload} disabled={state?.status === 'downloading'} aria-label={`Tải xuống ${file.name}`}>{state?.status === 'downloading' ? 'Đang tải…' : state?.status === 'failed' ? 'Thử lại' : 'Tải xuống'}</button>
+    <button className="icon-button" type="button" onClick={onDownload} disabled={downloading} title={state?.status === 'failed' ? 'Thử lại' : 'Tải xuống'} aria-label={`Tải xuống ${file.name}`}>{downloading ? <span className="loading-spinner" /> : <Icon name={state?.status === 'failed' ? 'refresh' : state?.status === 'complete' ? 'check' : 'download'} size={22} />}</button>
   </div>;
 }
 

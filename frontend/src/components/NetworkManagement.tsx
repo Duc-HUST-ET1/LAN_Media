@@ -46,12 +46,38 @@ export default function NetworkManagement({ websocketStatus }: { websocketStatus
     finally { setBusy(false); }
   }
   const states = { connected: 'Đã kết nối', connecting: 'Đang kết nối…', disconnected: 'Mất kết nối' };
-  return <div className="settings-section"><span className="section-icon"><Icon name="wifi" size={24} /></span><h2>Mạng & thiết bị</h2><p className="section-description">Kiểm tra kết nối đến máy chủ và quản lý các thiết bị đăng nhập.</p>
-    <form className="network-server-form" onSubmit={event => { event.preventDefault(); void test(true); }}><label htmlFor="network-server-url">Địa chỉ máy chủ LAN Media<input id="network-server-url" type="url" value={server} onChange={event => setServer(event.target.value)} placeholder="http://192.168.1.20:3000" required disabled={busy} /></label><button type="button" className="secondary-button" disabled={busy} onClick={() => void test(false)}>{busy ? 'Đang kiểm tra…' : 'Kiểm tra kết nối'}</button><button type="submit" className="primary-button" disabled={busy}>Kiểm tra & lưu</button></form>
-    {message && <div className="settings-hint" role="status"><Icon name="wifi" size={18} />{message}</div>}{error && <p role="alert" className="form-error">{error}</p>}
-    <div className="settings-info-grid">{[{ label: 'Máy chủ', value: status ? 'Đang hoạt động' : checking ? 'Đang kiểm tra…' : 'Không kết nối' }, { label: 'Thời gian phản hồi', value: latency === null ? '—' : `${latency} ms` }, { label: 'Cơ sở dữ liệu', value: status?.database === 'connected' ? 'Đã kết nối' : status ? 'Mất kết nối' : '—' }, { label: 'Tin nhắn thời gian thực', value: states[websocketStatus] }, { label: 'Cổng máy chủ', value: status?.port ?? '—' }, { label: 'Kiểm tra gần nhất', value: status?.timestamp ? new Date(status.timestamp).toLocaleTimeString('vi-VN') : '—' }].map(item => <div className="info-block" key={item.label}><span>{item.label}</span><strong>{item.value}</strong></div>)}</div>
-    <h3 className="settings-subsection">Thiết bị & phiên đăng nhập</h3>{!devices.length && <p className="section-description">{checking ? 'Đang tải thiết bị…' : 'Chưa có thiết bị đăng nhập được ghi nhận.'}</p>}<div className="devices-list">{devices.map(device => <div className="device-row" key={device.id}><div><strong>{device.name}</strong><span>{device.online ? 'Trực tuyến' : 'Ngoại tuyến'} · {device.type}{device.lastSeenAt ? ` · Hoạt động ${new Date(device.lastSeenAt).toLocaleString('vi-VN')}` : ''}</span></div><button onClick={() => { setDialog({ type: 'rename', device }); setDeviceName(device.name); setDialogError(''); }}>Đổi tên</button><button onClick={() => { setDialog({ type: 'revoke', device }); setDialogError(''); }} disabled={device.sessionStatus !== 'active'}>Thu hồi phiên</button></div>)}</div>
-    <button className="secondary-button" disabled={checking} onClick={() => void refresh()}>{checking ? 'Đang kiểm tra…' : 'Làm mới trạng thái'}</button>
-    {dialog && <Modal labelledBy="device-dialog-title" onClose={() => setDialog(null)} busy={busy}><form className="device-dialog" onSubmit={event => { event.preventDefault(); void updateDevice(); }}><span className="section-icon"><Icon name={dialog.type === 'rename' ? 'users' : 'shield'} size={25} /></span><h2 id="device-dialog-title">{dialog.type === 'rename' ? 'Đổi tên thiết bị' : 'Thu hồi phiên đăng nhập?'}</h2><p>{dialog.type === 'rename' ? 'Chọn tên dễ nhận biết cho thiết bị này.' : `Các phiên đang hoạt động trên “${dialog.device.name}” sẽ được đăng xuất.`}</p>{dialog.type === 'rename' && <label htmlFor="device-name">Tên thiết bị<input id="device-name" className="device-name-input" value={deviceName} onChange={event => setDeviceName(event.target.value)} maxLength={120} required autoFocus disabled={busy} /></label>}{dialogError && <p role="alert" className="form-error">{dialogError}</p>}<div className="device-dialog-actions"><button className="secondary-button" type="button" onClick={() => setDialog(null)} disabled={busy}>Hủy</button><button className="primary-button" type="submit" disabled={busy || (dialog.type === 'rename' && !deviceName.trim())}>{busy ? 'Đang lưu…' : dialog.type === 'rename' ? 'Lưu tên' : 'Thu hồi phiên'}</button></div></form></Modal>}
+  const health = [
+    { label: 'Máy chủ', value: status ? 'Đang hoạt động' : checking ? 'Đang kiểm tra…' : 'Không kết nối', ok: !!status },
+    { label: 'Cơ sở dữ liệu', value: status?.database === 'connected' ? 'Đã kết nối' : status ? 'Mất kết nối' : 'Chưa rõ', ok: status?.database === 'connected' },
+    { label: 'Tin nhắn thời gian thực', value: states[websocketStatus], ok: websocketStatus === 'connected' },
+    { label: 'Thời gian phản hồi', value: latency === null ? 'Chưa rõ' : `${latency} ms` },
+    { label: 'Cổng máy chủ', value: status?.port ?? 'Chưa rõ' },
+    { label: 'Kiểm tra gần nhất', value: status?.timestamp ? new Date(status.timestamp).toLocaleTimeString('vi-VN') : 'Chưa rõ' },
+  ];
+  return <div className="settings-section">
+    <div className="settings-title-row"><h2>Mạng & thiết bị</h2><button className="secondary-button" disabled={checking} onClick={() => void refresh()}><Icon name="refresh" />{checking ? 'Đang kiểm tra…' : 'Làm mới trạng thái'}</button></div>
+    {error && <p role="alert" className="form-error">{error}</p>}
+    <dl className="data-list health-list">{health.map(item => <div key={item.label}><dt>{item.label}</dt><dd className="numeric">{item.ok !== undefined && <i className={item.ok ? 'ok' : ''} aria-hidden="true" />}{item.value}</dd></div>)}</dl>
+    <h3>Địa chỉ máy chủ</h3>
+    <form className="network-server-form" onSubmit={event => { event.preventDefault(); void test(true); }}>
+      <label className="field" htmlFor="network-server-url">Địa chỉ máy chủ LAN Media<input id="network-server-url" type="url" value={server} onChange={event => setServer(event.target.value)} placeholder="http://192.168.1.20:3000" required disabled={busy} /></label>
+      <button type="button" className="secondary-button" disabled={busy} onClick={() => void test(false)}>{busy ? 'Đang kiểm tra…' : 'Kiểm tra kết nối'}</button>
+      <button type="submit" className="primary-button" disabled={busy}>Kiểm tra & lưu</button>
+    </form>
+    {message && <p className="settings-message" role="status">{message}</p>}
+    <h3>Thiết bị & phiên đăng nhập</h3>
+    {!devices.length && <p className="section-description">{checking ? 'Đang tải thiết bị…' : 'Chưa ghi nhận thiết bị nào.'}</p>}
+    <div className="devices-list">{devices.map(device => <div className="device-row" key={device.id}>
+      <Icon name="devices" size={26} />
+      <div className="contact-copy"><h3 title={device.name}>{device.name}</h3><p>{device.online ? 'Đang trực tuyến' : 'Ngoại tuyến'}, {device.type === 'browser' ? 'trình duyệt' : device.type}{device.lastSeenAt ? `, hoạt động ${new Date(device.lastSeenAt).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}` : ''}</p></div>
+      <div className="device-actions"><button className="secondary-button" onClick={() => { setDialog({ type: 'rename', device }); setDeviceName(device.name); setDialogError(''); }}>Đổi tên</button><button className="danger-button" onClick={() => { setDialog({ type: 'revoke', device }); setDialogError(''); }} disabled={device.sessionStatus !== 'active'}>Thu hồi phiên</button></div>
+    </div>)}</div>
+    {dialog && <Modal labelledBy="device-dialog-title" onClose={() => setDialog(null)} busy={busy}><form className="device-dialog" onSubmit={event => { event.preventDefault(); void updateDevice(); }}>
+      <h2 id="device-dialog-title">{dialog.type === 'rename' ? 'Đổi tên thiết bị' : 'Thu hồi phiên đăng nhập?'}</h2>
+      <p>{dialog.type === 'rename' ? 'Đặt tên để bạn dễ nhận ra thiết bị này.' : `Mọi phiên đang mở trên “${dialog.device.name}” sẽ bị đăng xuất.`}</p>
+      {dialog.type === 'rename' && <label className="field" htmlFor="device-name">Tên thiết bị<input id="device-name" value={deviceName} onChange={event => setDeviceName(event.target.value)} maxLength={120} required autoFocus disabled={busy} /></label>}
+      {dialogError && <p role="alert" className="form-error">{dialogError}</p>}
+      <div className="dialog-actions"><button className="secondary-button" type="button" onClick={() => setDialog(null)} disabled={busy}>Hủy</button><button className={dialog.type === 'rename' ? 'primary-button' : 'danger-button'} type="submit" disabled={busy || (dialog.type === 'rename' && !deviceName.trim())}>{busy ? 'Đang lưu…' : dialog.type === 'rename' ? 'Lưu tên' : 'Thu hồi phiên'}</button></div>
+    </form></Modal>}
   </div>;
 }

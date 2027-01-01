@@ -7,7 +7,7 @@ for (const viewport of [{ width: 1440, height: 960 }, { width: 390, height: 844 
     test.use({ viewport });
     test('each workspace page, settings, dark theme and browser history', async ({ page }) => {
       const app = await mockApp(page);
-      const screens = [{ path: '/contacts', heading: 'Kết nối với mọi người', name: 'contacts' }, { path: '/calls', heading: 'Một cuộc gọi, gần nhau hơn', name: 'calls' }, { path: '/files', heading: 'Mọi tệp, một nơi', name: 'files' }, { path: '/profile', heading: 'Hồ sơ cá nhân', name: 'profile' }, { path: '/settings', heading: 'Theo cách của bạn', name: 'settings' }];
+      const screens = [{ path: '/contacts', heading: 'Danh bạ', name: 'contacts' }, { path: '/calls', heading: 'Cuộc gọi', name: 'calls' }, { path: '/files', heading: 'Tệp', name: 'files' }, { path: '/profile', heading: 'Hồ sơ cá nhân', name: 'profile' }, { path: '/settings', heading: 'Cài đặt', name: 'settings' }];
       for (const screen of screens) {
         await page.goto(screen.path);
         await expect(page.getByRole('heading', { name: screen.heading, exact: true })).toBeVisible();
@@ -152,7 +152,7 @@ for (const viewport of [{ width: 1440, height: 960 }, { width: 390, height: 844 
         await page.goto(path);
         await expect(page.getByText('Đã kết nối LAN', { exact: true })).toBeVisible();
         await noOverflow(page);
-        if (path === '/contacts') await expect(page.getByRole('heading', { name: 'Không gian đang chờ mọi người' })).toBeVisible();
+        if (path === '/contacts') await expect(page.getByRole('heading', { name: 'Chưa có thành viên nào khác' })).toBeVisible();
         if (path === '/files') await expect(page.getByRole('heading', { name: 'Chưa có tệp nào' })).toBeVisible();
         await page.screenshot({ path: '.ui-review/screenshots/' + device + '-empty-' + path.slice(1) + '.png' });
       }
@@ -161,7 +161,7 @@ for (const viewport of [{ width: 1440, height: 960 }, { width: 390, height: 844 
     test('authentication, password visibility, validation and server errors', async ({ page }) => {
       const app = await mockApp(page, { guest: true });
       await page.goto('/login');
-      await expect(page.getByRole('heading', { name: 'Chào mừng trở lại' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Đăng nhập', exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.screenshot({ path: '.ui-review/screenshots/' + device + '-login.png', fullPage: true });
       await page.getByLabel('Tên đăng nhập hoặc email', { exact: true }).fill('duc');
@@ -206,7 +206,7 @@ for (const viewport of [{ width: 1440, height: 960 }, { width: 390, height: 844 
       await page.goto('/profile');
       await page.getByRole('button', { name: 'Đăng xuất tài khoản', exact: true }).click();
       await expect(page).toHaveURL(/\/login$/);
-      await expect(page.getByRole('heading', { name: 'Chào mừng trở lại' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Đăng nhập', exact: true })).toBeVisible();
       expect(app.errors).toEqual([]);
     });
   });
@@ -216,7 +216,7 @@ test('data failure has retry feedback and no false empty state', async ({ page }
   await page.goto('/contacts');
   await expect(page.getByRole('alert')).toContainText('Không thể tải dữ liệu');
   await expect(page.getByRole('button', { name: 'Thử lại', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Không gian đang chờ mọi người' })).not.toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Chưa có thành viên nào khác' })).not.toBeVisible();
   app.setFailure(false);
   await page.getByRole('button', { name: 'Thử lại', exact: true }).click();
   await expect(page.locator('.contact-card')).toHaveCount(4);

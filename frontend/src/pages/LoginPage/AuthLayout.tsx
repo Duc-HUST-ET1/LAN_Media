@@ -1,15 +1,43 @@
 import { useId, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import Icon from '../../components/common/Icon';
+import Logo from '../../components/common/Logo';
+
+/** The eight wires of a LAN cable in T568B order, each ending at a person. */
+const wires = [
+  { color: '#f97316', striped: true, x: 40, y: 132, name: 'MA' }, { color: '#ea580c', striped: false, x: 112, y: 58, name: 'TĐ' },
+  { color: '#17a05d', striped: true, x: 188, y: 118, name: 'PL' }, { color: '#2563eb', striped: false, x: 262, y: 40, name: 'HN' },
+  { color: '#5b8def', striped: true, x: 338, y: 104, name: 'QV' }, { color: '#128a4e', striped: false, x: 412, y: 46, name: 'BT' },
+  { color: '#a0683f', striped: true, x: 488, y: 122, name: 'KC' }, { color: '#84522e', striped: false, x: 560, y: 66, name: 'YN' },
+];
+function CableArt() {
+  return <svg className="cable-art" viewBox="0 0 600 420" fill="none" aria-hidden="true">
+    {wires.map((wire, i) => {
+      const start = 265 + i * 10;
+      const path = `M${start} 350 C ${start} 250, ${wire.x} 280, ${wire.x} ${wire.y + 24}`;
+      return <g key={wire.name}>
+        <path className="cable-wire" pathLength={1} d={path} stroke={wire.color} strokeWidth="7" />
+        {wire.striped && <path className="cable-stripe" d={path} stroke="#fff" strokeWidth="7" strokeDasharray="12 12" />}
+        <g className="cable-person"><rect x={wire.x - 25} y={wire.y - 25} width="50" height="50" rx="15" fill={wire.striped ? '#fff' : wire.color} /><text x={wire.x} y={wire.y + 6} textAnchor="middle" fill={wire.striped ? '#0f172a' : '#fff'}>{wire.name}</text></g>
+      </g>;
+    })}
+    <path d="M252 346h96v26a10 10 0 0 1-10 10h-76a10 10 0 0 1-10-10z" fill="#fff" />
+    <path d="M268 382h64v38h-64z" fill="#475a82" />
+  </svg>;
+}
 export function AuthLayout({ title, description, children, register = false }: { title: string; description: string; children: ReactNode; register?: boolean }) {
   const titleId = useId();
-  return <section className={`auth-page${register ? ' auth-page--register' : ''}`} aria-labelledby={titleId}>
-    <aside className="auth-brand-panel"><p className="auth-brand-eyebrow">MỌI KẾT NỐI, MỘT KHÔNG GIAN</p><h2>Gần nhau hơn.<br />Làm việc tốt hơn.</h2><p className="auth-brand-description">Từ một lời chào đến những ý tưởng lớn. Trò chuyện và chia sẻ cùng đội nhóm, ngay trong mạng nội bộ.</p>
-      <div className="auth-illustration" aria-hidden="true"><div className="auth-mock-window"><div className="mock-window-bar"><i /><i /><i /><span>Cuộc trò chuyện của chúng ta</span></div><div className="mock-people"><div className="mock-person"><svg viewBox="0 0 140 150" fill="none"><path d="M18 150c0-35 24-52 52-52s52 17 52 52" fill="#a49bcf"/><path d="M55 87v20c0 13 30 13 30 0V87" fill="#eab29d"/><ellipse cx="70" cy="65" rx="30" ry="36" fill="#fbd0b8"/><path d="M40 71c-12-34 5-52 30-52 28 0 44 23 30 58L90 43c-11 10-24 14-42 9l-8 19Z" fill="#49405b"/><circle cx="60" cy="68" r="2" fill="#49405b"/><circle cx="80" cy="68" r="2" fill="#49405b"/><path d="M63 81c5 4 10 4 15 0" stroke="#bc806c" strokeWidth="2" strokeLinecap="round"/></svg><span>Minh Anh</span></div><div className="mock-person teal"><svg viewBox="0 0 140 150" fill="none"><path d="M18 150c0-35 24-52 52-52s52 17 52 52" fill="#65948e"/><path d="M55 87v20c0 13 30 13 30 0V87" fill="#c18b6c"/><ellipse cx="70" cy="65" rx="30" ry="36" fill="#dfb08e"/><path d="M40 71c-8-35 4-52 30-52 27 0 43 16 31 52L93 44c-16 6-28 5-45-2l-8 29Z" fill="#394b48"/><circle cx="60" cy="68" r="2" fill="#394b48"/><circle cx="80" cy="68" r="2" fill="#394b48"/><path d="M63 81c5 4 10 4 15 0" stroke="#98674d" strokeWidth="2" strokeLinecap="round"/></svg><span>Tuấn Anh</span></div></div><div className="mock-call-controls"><span><Icon name="mic" size={16} /></span><span><Icon name="camera" size={16} /></span><span><Icon name="call" size={16} /></span></div></div><div className="mock-file-card"><span><Icon name="file" size={21} /></span><div><strong>Ý tưởng cho dự án.pdf</strong><small>Đã chia sẻ với nhóm</small></div><Icon name="check" size={17} /></div><div className="mock-message-card"><span>MA</span><div><strong>Minh Anh</strong><p>Cùng bắt đầu ý tưởng mới nhé! ✨</p></div></div></div>
-      <div className="auth-brand-features"><span><Icon name="message" size={15} />Trò chuyện</span><span><Icon name="camera" size={15} />Gọi video</span><span><Icon name="folder" size={15} />Chia sẻ tệp</span></div><p className="auth-brand-footnote">Kết nối mỗi ngày, theo cách của bạn.</p>
-    </aside><div className="auth-form-panel"><div className="auth-form-content"><p className="auth-form-eyebrow">{register ? 'KHÔNG GIAN MỚI ĐANG CHỜ BẠN' : 'RẤT VUI ĐƯỢC GẶP LẠI BẠN'}</p><h1 id={titleId}>{title}</h1><p className="auth-description">{description}</p>{children}</div></div>
-  </section>;
+  return <div className={`auth-app${register ? ' auth-app--register' : ''}`}>
+    <aside className="auth-aside">
+      <p className="auth-brand"><Logo size={44} />LAN Media</p>
+      <CableArt />
+      <div className="auth-pitch"><h2>Cùng mạng là<br />nói chuyện được.</h2><p>Nhắn tin, gọi thoại, gọi video và gửi tệp cho mọi người trong mạng nội bộ.</p></div>
+    </aside>
+    <main className="auth-main" aria-labelledby={titleId}><div className="auth-card"><h1 id={titleId}>{title}</h1><p className="auth-description">{description}</p>{children}</div></main>
+  </div>;
 }
-export function PasswordField({ label, hint, ...props }: InputHTMLAttributes<HTMLInputElement> & { id: string; label: string; hint?: string }) {
+export function FieldError({ id, children }: { id: string; children?: string }) { return children ? <span className="field-error" id={id} role="alert"><Icon name="warning" size={16} />{children}</span> : null; }
+export function PasswordField({ label, hint, error, ...props }: InputHTMLAttributes<HTMLInputElement> & { id: string; label: string; hint?: string; error?: string }) {
   const [visible, setVisible] = useState(false);
-  return <div className="auth-field"><label htmlFor={props.id}>{label}</label><div className="auth-password-wrap"><input {...props} type={visible ? 'text' : 'password'} aria-describedby={hint ? `${props.id}-hint` : props['aria-describedby']} /><button type="button" onClick={() => setVisible(p => !p)} aria-label={`${visible ? 'Ẩn' : 'Hiện'} ${label.toLowerCase()}`} aria-pressed={visible}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>{visible && <path d="m3 3 18 18"/>}</svg></button></div>{hint && <small id={`${props.id}-hint`}>{hint}</small>}</div>;
+  const describedBy = [hint ? `${props.id}-hint` : '', error ? `${props.id}-error` : '', props['aria-describedby'] ?? ''].filter(Boolean).join(' ') || undefined;
+  return <div className="field"><label htmlFor={props.id}>{label}</label><div className="password-wrap"><input {...props} type={visible ? 'text' : 'password'} aria-describedby={describedBy} aria-invalid={error ? true : undefined} /><button type="button" className="icon-button" onClick={() => setVisible(p => !p)} aria-label={`${visible ? 'Ẩn' : 'Hiện'} ${label.toLowerCase()}`} aria-pressed={visible}><Icon name={visible ? 'eye-off' : 'eye'} size={22} /></button></div>{hint && <small id={`${props.id}-hint`}>{hint}</small>}<FieldError id={`${props.id}-error`}>{error}</FieldError></div>;
 }

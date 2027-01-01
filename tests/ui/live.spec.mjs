@@ -4,7 +4,7 @@ import { cleanupLiveAccounts } from './cleanup.mjs';
 import { test, expect } from '@playwright/test';
 
 test('@live two real accounts: registration, chat, files, video and voice calls', async ({ browser, baseURL }) => {
-  test.skip(process.env.LAN_MEDIA_LIVE_UI !== '1', 'Set LAN_MEDIA_LIVE_UI=1 with the local backend and MySQL running.');
+  test.skip(process.env.LAN_MEDIA_LIVE_UI !== '1', 'Set LAN_MEDIA_LIVE_UI=1 with the local backend running.');
   test.setTimeout(180000);
   const suffix = randomUUID().replaceAll('-', '').slice(0, 8);
   const names = ['ui_a_' + suffix, 'ui_b_' + suffix];

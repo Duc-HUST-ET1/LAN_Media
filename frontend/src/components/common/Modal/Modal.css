@@ -1,1 +1,15 @@
-.app-modal { max-width: calc(100vw - 28px); max-height: calc(100dvh - 40px); margin: auto; padding: 0; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); color: var(--text); box-shadow: 0 25px 90px #17112730; overflow: auto; } .app-modal::backdrop { background: #211c3a70; backdrop-filter: blur(5px); } .app-modal:not([open]) { display: none; }
+.app-modal { width: min(480px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 48px); margin: auto; padding: 0; border: 0; border-radius: var(--radius-pane); color: var(--text); background: var(--surface); box-shadow: var(--shadow-3); overflow: auto; overscroll-behavior: contain; }
+.app-modal::backdrop { background: #0a0f2099; }
+.modal-grab { display: none; }
+.app-modal:not([open]) { display: none; }
+.app-modal[open] { animation: modal-in .24s cubic-bezier(.2, .9, .3, 1); }
+.app-modal[open]::backdrop { animation: scrim-in .2s; }
+@keyframes modal-in { from { opacity: 0; transform: scale(.96); } }
+@keyframes scrim-in { from { opacity: 0; } }
+@media (max-width: 640px) {
+  .app-modal { width: 100vw; max-height: 88dvh; margin: auto 0 0; border-radius: 20px 20px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+  .app-modal[open] { animation-name: sheet-in; }
+  .modal-grab { position: sticky; z-index: 1; top: 0; display: grid; place-items: center; height: 28px; background: var(--surface); touch-action: none; cursor: grab; }
+  .modal-grab::after { content: ''; width: 40px; height: 5px; border-radius: 3px; background: var(--line-strong); }
+  @keyframes sheet-in { from { transform: translateY(100%); } }
+}

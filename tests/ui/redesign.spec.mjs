@@ -10,7 +10,7 @@ for (const width of [320, 390, 768, 1440]) {
     const refresh = page.getByRole('button', { name: 'Làm mới', exact: true });
     await expect(refresh).toBeVisible();
     expect(await refresh.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-    await page.getByRole('button', { name: 'Bắt đầu kết nối', exact: true }).click();
+    await page.getByRole('button', { name: 'Cuộc gọi mới', exact: true }).click();
     await expect(page.getByRole('textbox', { name: 'Tìm thành viên', exact: true })).toBeFocused();
     await noOverflow(page);
     await page.goto('/chat');

@@ -1,0 +1,85 @@
+.call-dialog { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; color: #fff; background: #0f172a; overflow: hidden; }
+.call-dialog::backdrop { background: #0f172a; }
+.call-dialog :focus-visible { outline-color: #fff; outline-offset: 3px; }
+.call-surface { position: relative; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; height: 100%; }
+.call-main-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #0a0f20; }
+.call-header { position: relative; z-index: 2; grid-row: 1; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: max(20px, env(safe-area-inset-top)) 24px 12px; }
+.call-status { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; padding: 8px 18px 8px 14px; border-radius: 22px; background: #1c2843; font-weight: 500; }
+.has-video :is(.call-status, .call-close) { background: #16203ad9; backdrop-filter: blur(20px) saturate(160%); }
+.call-status time { padding-left: 12px; margin-left: 2px; border-left: 1px solid #ffffff4d; }
+.call-close { display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; border-radius: 50%; background: #26334f; transition: transform .1s ease-out; }
+.call-close:active { transform: scale(.94); }
+.call-notices { position: relative; z-index: 2; grid-row: 2; display: grid; justify-items: center; gap: 8px; padding: 0 16px; }
+.call-notice { display: flex; align-items: center; gap: 12px; max-width: 100%; padding: 10px 16px; border-radius: 14px; background: #26334f; overflow-wrap: anywhere; }
+.call-notice button { min-height: 36px; padding: 0 14px; border-radius: 10px; color: #0f172a; background: #fff; font-weight: 600; white-space: nowrap; }
+
+.call-stage { grid-row: 3; display: grid; align-content: center; justify-items: center; gap: 36px; min-height: 0; padding: 16px 24px; }
+/* The signature: both people sit on one wire, and the signal on it shows what the call is doing. */
+.call-line { display: flex; align-items: center; justify-content: center; width: min(620px, 100%); }
+.call-wire { position: relative; flex: 1; min-width: 48px; height: 10px; background: #2c3b5c; overflow: hidden; }
+.call-wire i { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, var(--live) 0 26px, transparent 26px 104px); background-size: 104px 100%; animation: signal 1.1s linear infinite; }
+.is-incoming .call-wire i { animation-direction: reverse; }
+.is-connecting .call-wire i { background: repeating-linear-gradient(90deg, var(--live) 0 26px, transparent 26px 52px); background-size: 104px 100%; animation-duration: .7s; }
+.is-connected .call-wire i { background: var(--live); animation: join .5s cubic-bezier(.2, .9, .3, 1); }
+@keyframes signal { to { background-position-x: 104px; } }
+@keyframes join { from { transform: scaleX(.2); } }
+.call-line .avatar { z-index: 1; }
+.call-identity { max-width: 100%; text-align: center; }
+.call-identity h2 { font-size: clamp(1.625rem, 4vw, 2.5rem); font-weight: 700; letter-spacing: -.03em; line-height: 1.2; overflow-wrap: anywhere; }
+.call-identity p { margin-top: 8px; color: #b8c5dc; font-size: 1.0625rem; }
+
+.has-video::before, .has-video::after { content: ''; position: absolute; z-index: 1; inset: 0 0 auto; height: 150px; background: linear-gradient(#0a0f20b3, transparent); pointer-events: none; }
+.has-video::after { inset: auto 0 0; height: 220px; transform: scaleY(-1); }
+.has-video .call-stage { position: relative; z-index: 2; align-content: end; justify-items: start; padding-bottom: 4px; pointer-events: none; }
+.has-video .call-identity { text-align: left; }
+.has-video .call-identity h2 { font-size: 1.375rem; text-shadow: 0 1px 10px #0a0f2099; }
+
+.call-local-preview { position: absolute; z-index: 3; right: 24px; bottom: 156px; width: 232px; aspect-ratio: 4 / 3; border-radius: 20px; overflow: hidden; background: #26334f; box-shadow: 0 0 0 2px #ffffff40, 0 16px 40px #0a0f2080; cursor: grab; touch-action: none; user-select: none; will-change: transform; }
+.call-local-preview:active { cursor: grabbing; }
+.call-local-preview video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); pointer-events: none; }
+.call-local-fallback { display: grid; place-content: center; justify-items: center; gap: 8px; height: 100%; padding: 8px; color: #cdd6ee; font-size: .8125rem; text-align: center; }
+.call-local-muted { position: absolute; left: 10px; bottom: 10px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; color: #0f172a; background: #fff; }
+
+.call-footer { position: relative; z-index: 4; grid-row: 4; display: flex; justify-content: center; padding: 12px 12px max(24px, env(safe-area-inset-bottom)); }
+.call-controls { display: flex; justify-content: center; gap: 12px; }
+/* One dock holds the controls, so they stay readable over any video. */
+.call-controls:not(.incoming) { padding: 14px 16px 10px; border-radius: 30px; background: #1c2843; box-shadow: 0 16px 40px -12px #00000080; }
+.has-video .call-controls:not(.incoming) { background: #16203ad9; backdrop-filter: blur(20px) saturate(160%); }
+.call-control { display: grid; justify-items: center; gap: 8px; width: 76px; color: #fff; }
+.call-control > span { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: #3a4c75; transition: transform .1s ease-out, background-color .15s; }
+.call-control small { font-size: .8125rem; line-height: 1.3; white-space: nowrap; }
+.call-control:active:not(:disabled) > span { transform: scale(.93); }
+.call-control:disabled { opacity: .45; }
+.call-control.off > span { color: #0f172a; background: #fff; }
+.call-control.end > span { background: #d9304a; }
+.call-control.accept > span { background: #14804e; }
+.call-control:focus-visible { outline: none; }
+.call-control:focus-visible > span { outline: 3px solid #fff; outline-offset: 3px; }
+.call-controls.incoming { gap: clamp(56px, 18vw, 120px); }
+.incoming .call-control > span { width: 76px; height: 76px; }
+
+.call-confirm { grid-row: 1 / -1; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; }
+.call-confirm h2 { font-size: 1.75rem; }
+.call-confirm p { max-width: 44ch; color: #b8c5dc; overflow-wrap: anywhere; }
+.call-confirm > div { display: flex; gap: 12px; margin-top: 16px; }
+.call-text-button { min-width: 132px; min-height: 52px; padding: 0 22px; border-radius: 16px; background: #33446a; font-weight: 600; transition: transform .1s ease-out; }
+.call-text-button.danger { background: #d9304a; }
+.call-text-button:active { transform: scale(.96); }
+@media (hover: hover) {
+  .call-control:not(.off):not(.end):not(.accept):not(:disabled):hover > span, .call-text-button:not(.danger):hover { background: #43578a; }
+}
+@media (max-width: 640px) {
+  .call-header { padding-inline: 16px; }
+  .call-local-preview { right: 16px; bottom: 156px; width: 116px; aspect-ratio: 3 / 4; border-radius: 18px; }
+  .call-local-fallback { font-size: .75rem; }
+  .has-video .call-identity { max-width: calc(100% - 124px); }
+  .call-line .avatar-lg { width: 56px; height: 56px; border-radius: 17px; }
+  .call-line .avatar-xl { width: 88px; height: 88px; border-radius: 26px; }
+  .call-controls:not(.incoming) { gap: 4px; }
+  .call-controls:not(.incoming) { padding: 12px 8px 8px; }
+  .call-control > span { width: 54px; height: 54px; }
+}
+@media (max-width: 340px) { .call-footer { padding-inline: 6px; } .call-control { width: 68px; } .call-control > span { width: 54px; height: 54px; } .call-control small { font-size: .75rem; } }
+@media (max-height: 520px) { .call-stage { gap: 14px; } .call-footer { padding-bottom: 12px; } .call-local-preview { bottom: 116px; width: 120px; } }
+@media (prefers-reduced-motion: reduce) { .call-wire i { background: repeating-linear-gradient(90deg, var(--live) 0 26px, transparent 26px 52px); } .is-connected .call-wire i { background: var(--live); } }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .has-video :is(.call-controls:not(.incoming), .call-status, .call-close) { background: #16203a; backdrop-filter: none; } }

@@ -37,5 +37,6 @@ export const AuthApi = {
     return request<void>('/logout', { method: 'POST' });
   },
 };
-function browserDevice(){let id=localStorage.getItem('lan-media.device-id');if(!id){id=crypto.randomUUID();localStorage.setItem('lan-media.device-id',id);}return {id,name:`${navigator.platform||'Browser'} device`};}
+function browserDevice(){let id=localStorage.getItem('lan-media.device-id');if(!id){id=randomId();localStorage.setItem('lan-media.device-id',id);}return {id,name:`${navigator.platform||'Browser'} device`};}
 import { apiUrl } from './ServerConfig';
+import { randomId } from '../utils/randomId';

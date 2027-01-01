@@ -1,19 +1,73 @@
 :root {
-  font-family: 'Inter', 'Segoe UI', ui-sans-serif, system-ui, -apple-system, sans-serif;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  color: #183d38;
-  background: #edf3f1;
+  color-scheme: light;
+  /* Colour roles: ui-ux-pro-max "Chat & Messaging App" profile, blue with an online green. */
+  --ground: #eaf0fb;
   --surface: #fff;
-  --surface-raised: #edf3f1;
-  --border: #dde8e3;
-  --muted: #657a75;
-  --text: #183d38;
-  --accent: #187d75;
-  --accent-text: var(--accent);
-  --accent-soft: #e5f2eb;
-  --danger: #c34257;
-  --radius: 16px;
-  --shadow: 0 8px 32px #23244107;
+  --surface-2: #f1f5fd;
+  --line: #dfe7f6;
+  --line-strong: #7f8ca6;
+  --text: #0f172a;
+  --muted: #475569;
+  --accent: #2563eb;
+  --accent-text: #2563eb;
+  --accent-soft: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  --night: #0f172a;
+  --night-raised: #26334f;
+  --live: #f97316;
+  --ok: #047857;
+  --ok-dot: #10b981;
+  --danger: #c81e1e;
+  --danger-soft: #fdecec;
+  --radius: 12px;
+  --radius-pane: 22px;
+  --gap: 12px;
+  --row: 12px;
+  --shadow-1: 0 1px 2px #0f172a0d, 0 6px 20px -8px #1e3a8a1f;
+  --shadow-2: 0 2px 4px #0f172a0f, 0 14px 32px -12px #1e3a8a38;
+  --shadow-3: 0 24px 64px -16px #0f172a66;
+  --ease-out: cubic-bezier(.2, .9, .3, 1);
+  --fast: 120ms;
+  --enter: 260ms;
+  --z-nav: 10; --z-drawer: 20; --z-toast: 100;
 }
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --ground: #0a1020;
+  --surface: #131c31;
+  --surface-2: #1d2942;
+  --line: #2a3853;
+  --line-strong: #7587a8;
+  --text: #f1f5f9;
+  --muted: #a9b8d0;
+  --accent-soft: color-mix(in srgb, var(--accent) 28%, var(--surface));
+  --ok: #4ade9f;
+  --danger: #ff9191;
+  --danger-soft: #401d2a;
+  --shadow-1: 0 0 0 1px #ffffff0a, 0 8px 24px -10px #00000080;
+  --shadow-2: 0 0 0 1px #ffffff14, 0 16px 36px -12px #000000a6;
+  --shadow-3: 0 0 0 1px #ffffff14, 0 24px 64px -12px #000000cc;
+}
+@media (prefers-contrast: more) {
+  :root { --line: #64748b; --line-strong: #334155; --muted: #1e293b; }
+  :root[data-theme='dark'] { --line: #94a3b8; --line-strong: #e2e8f0; --muted: #e2e8f0; }
+}
+:root[data-text='large'] { font-size: 112.5%; }
+
+/* The eight wires of a LAN cable: four solid, four white with a stripe. */
+.wire-0 { --wire: #b84a08; --wire-tint: #ffe9db; }
+.wire-1 { --wire: #17764a; --wire-tint: #dcf3e6; }
+.wire-2 { --wire: #2a55d8; --wire-tint: #e0e8ff; }
+.wire-3 { --wire: #7a4b2c; --wire-tint: #f2e5dc; }
+.wire-4 { --wire: #a84307; --wire-tint: #ffe9db; }
+.wire-5 { --wire: #146741; --wire-tint: #dcf3e6; }
+.wire-6 { --wire: #234bc4; --wire-tint: #e0e8ff; }
+.wire-7 { --wire: #6e4326; --wire-tint: #f2e5dc; }
+.tone-red { --tone: #c42840; }
+.tone-orange { --tone: #b84a08; }
+.tone-green { --tone: #17764a; }
+.tone-blue { --tone: #2a55d8; }
+.tone-violet { --tone: #6b46e5; }
+.tone-rose { --tone: #b82c66; }
+.tone-brown { --tone: #7a4b2c; }
+.tone-gray { --tone: #59647f; }
+:root[data-theme='dark'] :is(.tone-red, .tone-orange, .tone-green, .tone-blue, .tone-violet, .tone-rose, .tone-brown, .tone-gray) { --tone-text: color-mix(in srgb, var(--tone) 45%, #fff); }
