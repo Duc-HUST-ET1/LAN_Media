@@ -1,5 +1,10 @@
 import { useState, type FormEvent, type InputHTMLAttributes } from 'react';
-import { AuthLayout, FieldError, PasswordField } from '../LoginPage/AuthLayout';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Field, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
+import { AuthLayout, PasswordField, ProblemText } from '../LoginPage/AuthLayout';
 import Icon from '../../components/common/Icon';
 import '../LoginPage/LoginPage.css';
 type Values = { username: string; email: string; displayName: string; password: string; confirmation: string };
@@ -37,12 +42,12 @@ export default function RegisterPage({ onRegister, onNavigate }: { onRegister: (
     finally { setBusy(false); }
   }
   return <AuthLayout register title="Tạo tài khoản" description="Tài khoản được lưu trên máy chủ LAN Media của nhóm bạn."><form className="auth-form" onSubmit={submit} aria-busy={busy} noValidate>
-    <div className="field"><label htmlFor="register-display-name">Tên hiển thị</label><input id="register-display-name" {...field('displayName')} {...described('displayName', 'register-display-name')} autoComplete="name" maxLength={80} placeholder="Nguyễn Minh Anh" /><FieldError id="register-display-name-error">{errors.displayName}</FieldError></div>
-    <div className="field"><label htmlFor="register-username">Tên đăng nhập</label><input id="register-username" {...field('username')} {...described('username', 'register-username')} autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={32} placeholder="minhanh" /><FieldError id="register-username-error">{errors.username}</FieldError></div>
-    <div className="field"><label htmlFor="register-email">Địa chỉ email</label><input id="register-email" {...field('email')} {...described('email', 'register-email')} autoComplete="email" type="email" placeholder="ban@example.com" /><FieldError id="register-email-error">{errors.email}</FieldError></div>
+    <Field data-invalid={errors.displayName ? true : undefined}><FieldLabel htmlFor="register-display-name">Tên hiển thị</FieldLabel><Input id="register-display-name" {...field('displayName')} {...described('displayName', 'register-display-name')} autoComplete="name" maxLength={80} placeholder="Nguyễn Minh Anh" /><ProblemText id="register-display-name-error">{errors.displayName}</ProblemText></Field>
+    <Field data-invalid={errors.username ? true : undefined}><FieldLabel htmlFor="register-username">Tên đăng nhập</FieldLabel><Input id="register-username" {...field('username')} {...described('username', 'register-username')} autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={32} placeholder="minhanh" /><ProblemText id="register-username-error">{errors.username}</ProblemText></Field>
+    <Field data-invalid={errors.email ? true : undefined}><FieldLabel htmlFor="register-email">Địa chỉ email</FieldLabel><Input id="register-email" {...field('email')} {...described('email', 'register-email')} autoComplete="email" type="email" placeholder="ban@example.com" /><ProblemText id="register-email-error">{errors.email}</ProblemText></Field>
     <PasswordField id="register-password" {...field('password')} label="Mật khẩu" autoComplete="new-password" error={errors.password} hint="Ít nhất 12 ký tự. Bạn có thể dùng một cụm từ dễ nhớ." />
     <PasswordField id="register-confirmation" {...field('confirmation')} label="Xác nhận mật khẩu" autoComplete="new-password" error={errors.confirmation} />
-    {error && <p className="auth-alert" role="alert"><Icon name="warning" />{error}</p>}
-    <button className="primary-button auth-submit" disabled={busy} type="submit">{busy && <span className="loading-spinner" />}{busy ? 'Đang tạo tài khoản…' : 'Tạo tài khoản'}</button>
-  </form><p className="auth-switch">Đã có tài khoản? <button type="button" onClick={() => onNavigate('/login')} disabled={busy}>Đăng nhập</button></p></AuthLayout>;
+    {error && <Alert variant="destructive"><Icon name="warning" /><AlertDescription className="wrap-anywhere">{error}</AlertDescription></Alert>}
+    <Button size="lg" disabled={busy} type="submit">{busy && <Spinner />}{busy ? 'Đang tạo tài khoản…' : 'Tạo tài khoản'}</Button>
+  </form><p className="auth-switch">Đã có tài khoản? <Button variant="link" className="px-1" onClick={() => onNavigate('/login')} disabled={busy}>Đăng nhập</Button></p></AuthLayout>;
 }

@@ -1,23 +1,30 @@
 :root {
   color-scheme: light;
   /* Colour roles: ui-ux-pro-max "Chat & Messaging App" profile, blue with an online green. */
-  --ground: #eaf0fb;
-  --surface: #fff;
-  --surface-2: #f1f5fd;
-  --line: #dfe7f6;
-  --line-strong: #7f8ca6;
-  --text: #0f172a;
-  --muted: #475569;
-  --accent: #2563eb;
-  --accent-text: #2563eb;
-  --accent-soft: color-mix(in srgb, var(--accent) 8%, var(--surface));
-  --night: #0f172a;
-  --night-raised: #26334f;
-  --live: #f97316;
+  --background: #eaf0fb;
+  --card: #fff;
+  --muted: #f1f5fd;
+  --border: #dfe7f6;
+  --input: #7f8ca6;
+  --foreground: #0f172a;
+  --muted-foreground: #475569;
+  --primary: #2563eb;
+  --primary-text: #2563eb;
+  --primary-soft: color-mix(in srgb, var(--primary) 8%, var(--card));
+  /* The rest of shadcn/ui's token names, so components added with its CLI work unchanged. */
+  --card-foreground: var(--foreground);
+  --popover: #fff;
+  --popover-foreground: var(--foreground);
+  --primary-foreground: #fff;
+  --secondary: var(--primary-soft);
+  --secondary-foreground: var(--primary-text);
+  --accent: var(--muted);
+  --accent-foreground: var(--foreground);
+  --ring: var(--primary-text);
   --ok: #047857;
   --ok-dot: #10b981;
-  --danger: #c81e1e;
-  --danger-soft: #fdecec;
+  --destructive: #c81e1e;
+  --destructive-soft: #fdecec;
   --radius: 12px;
   --radius-pane: 22px;
   --gap: 12px;
@@ -32,24 +39,25 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --ground: #0a1020;
-  --surface: #131c31;
-  --surface-2: #1d2942;
-  --line: #2a3853;
-  --line-strong: #7587a8;
-  --text: #f1f5f9;
-  --muted: #a9b8d0;
-  --accent-soft: color-mix(in srgb, var(--accent) 28%, var(--surface));
+  --background: #0a1020;
+  --card: #131c31;
+  --muted: #1d2942;
+  --border: #2a3853;
+  --input: #7587a8;
+  --foreground: #f1f5f9;
+  --muted-foreground: #a9b8d0;
+  --popover: #1a2540;
+  --primary-soft: color-mix(in srgb, var(--primary) 28%, var(--card));
   --ok: #4ade9f;
-  --danger: #ff9191;
-  --danger-soft: #401d2a;
+  --destructive: #ff9191;
+  --destructive-soft: #401d2a;
   --shadow-1: 0 0 0 1px #ffffff0a, 0 8px 24px -10px #00000080;
   --shadow-2: 0 0 0 1px #ffffff14, 0 16px 36px -12px #000000a6;
   --shadow-3: 0 0 0 1px #ffffff14, 0 24px 64px -12px #000000cc;
 }
 @media (prefers-contrast: more) {
-  :root { --line: #64748b; --line-strong: #334155; --muted: #1e293b; }
-  :root[data-theme='dark'] { --line: #94a3b8; --line-strong: #e2e8f0; --muted: #e2e8f0; }
+  :root { --border: #64748b; --input: #334155; --muted-foreground: #1e293b; }
+  :root[data-theme='dark'] { --border: #94a3b8; --input: #e2e8f0; --muted-foreground: #e2e8f0; }
 }
 :root[data-text='large'] { font-size: 112.5%; }
 

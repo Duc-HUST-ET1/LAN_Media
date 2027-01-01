@@ -6,9 +6,15 @@ export interface CallState { callId: string; peerId: string; peerName: string; t
 const iceServers: RTCIceServer[] = (import.meta.env.VITE_ICE_SERVERS ?? 'stun:stun.l.google.com:19302').split(',').map((urls: string) => ({ urls: urls.trim() }));
 export function useCall() {
   const [call, setCall] = useState<CallState | null>(null); const [local, setLocal] = useState<MediaStream | null>(null); const [remote, setRemote] = useState<MediaStream | null>(null); const [muted, setMuted] = useState(false); const [cameraOff, setCameraOff] = useState(false); const [error, setError] = useState(''); const [duration, setDuration] = useState(0);
+  /** What the other person has switched off, as they report it. */
+  const [peerMedia, setPeerMedia] = useState({ muted: false, cameraOff: false });
+  /** Round-trip time of the connection in milliseconds. */
+  const [latency, setLatency] = useState<number | null>(null);
+  const channel = useRef<RTCDataChannel | null>(null); const own = useRef({ muted: false, cameraOff: false });
+  const shareMedia = () => { if (channel.current?.readyState === 'open') channel.current.send(JSON.stringify(own.current)); };
   const peer = useRef<RTCPeerConnection | null>(null); const stream = useRef<MediaStream | null>(null); const pending = useRef<RTCIceCandidateInit[]>([]); const callRef = useRef<CallState | null>(null);
   const update = (value: CallState | null) => { callRef.current = value; setCall(value); };
-  const cleanup = useCallback(() => { peer.current?.close(); peer.current = null; stream.current?.getTracks().forEach(track => track.stop()); stream.current = null; pending.current = []; setLocal(null); setRemote(null); setMuted(false); setCameraOff(false); }, []);
+  const cleanup = useCallback(() => { peer.current?.close(); peer.current = null; stream.current?.getTracks().forEach(track => track.stop()); stream.current = null; pending.current = []; channel.current = null; own.current = { muted: false, cameraOff: false }; setPeerMedia({ muted: false, cameraOff: false }); setLatency(null); setLocal(null); setRemote(null); setMuted(false); setCameraOff(false); }, []);
   const end = useCallback((notify = true) => { const current = callRef.current; if (notify && current) realtimeClient.send({ type: current.incoming ? 'call_reject' : 'end_call', payload: { callId: current.callId } }); cleanup(); update(null); }, [cleanup]);
   const getMedia = useCallback(async (type: CallType) => {
     if (typeof RTCPeerConnection === 'undefined') throw new Error('Trình duyệt này không hỗ trợ gọi. Hãy cập nhật, hoặc dùng Chrome, Edge, Firefox hay Safari bản mới.');
@@ -27,6 +33,10 @@ export function useCall() {
   }, []);
   const startPeer = useCallback(async (type: CallType) => {
     const pc = new RTCPeerConnection({ iceServers }); peer.current = pc;
+    // Both sides open the same channel, so no extra signalling is needed. Without it a switched-off camera is just a black picture.
+    const state = pc.createDataChannel('media-state', { negotiated: true, id: 1 }); channel.current = state;
+    state.onopen = shareMedia;
+    state.onmessage = event => { try { const value = JSON.parse(String(event.data)) as { muted?: unknown; cameraOff?: unknown }; setPeerMedia({ muted: value.muted === true, cameraOff: value.cameraOff === true }); } catch { /* Not a message this version understands. */ } };
     const media = stream.current ?? await getMedia(type); media.getTracks().forEach(track => pc.addTrack(track, media));
     pc.ontrack = event => setRemote(event.streams[0] ?? new MediaStream([event.track]));
     pc.onicecandidate = event => { const active = callRef.current; if (event.candidate && active) realtimeClient.send({ type: 'ice_candidate', payload: { callId: active.callId, candidate: event.candidate.toJSON() } }); };
@@ -66,10 +76,19 @@ export function useCall() {
     return () => window.clearTimeout(timer);
   }, [error]);
   useEffect(() => { if (!call?.connectedAt) { setDuration(0); return; } const tick = () => setDuration(Math.floor((Date.now() - (call.connectedAt ?? Date.now())) / 1000)); tick(); const timer = window.setInterval(tick, 1000); return () => window.clearInterval(timer); }, [call?.connectedAt]);
+  useEffect(() => {
+    if (!call?.connectedAt) return;
+    const measure = async () => {
+      const report = await peer.current?.getStats().catch(() => undefined); if (!report) return;
+      report.forEach((entry: RTCIceCandidatePairStats) => { if (entry.type === 'candidate-pair' && entry.nominated && entry.state === 'succeeded' && entry.currentRoundTripTime !== undefined) setLatency(entry.currentRoundTripTime * 1000); });
+    };
+    void measure(); const timer = window.setInterval(() => void measure(), 3000);
+    return () => window.clearInterval(timer);
+  }, [call?.connectedAt]);
   const start = useCallback(async (peerId: string, peerName: string, type: CallType) => { setError(''); update({ callId: '', peerId, peerName, type, phase: 'Calling...', incoming: false }); if (!realtimeClient.send({ type: 'call_user', payload: { targetId: peerId, callType: type } })) { update(null); setError('Chưa kết nối được tới máy chủ. Hãy thử lại sau giây lát.'); } }, []);
   const accept = useCallback(async () => { const active = callRef.current; if (!active) return; try { await getMedia(active.type); if (!realtimeClient.send({ type: 'call_accept', payload: { callId: active.callId } })) throw new Error('Chưa kết nối được tới máy chủ. Hãy thử lại sau giây lát.'); update({ ...active, incoming: false, phase: 'Connecting...' }); } catch (e) { setError(e instanceof Error ? e.message : 'Không mở được mic hoặc camera.'); realtimeClient.send({ type: 'call_reject', payload: { callId: active.callId } }); cleanup(); update(null); } }, [cleanup, getMedia]);
-  const toggleMute = () => { const next = !muted; stream.current?.getAudioTracks().forEach(track => { track.enabled = !next; }); setMuted(next); };
-  const toggleCamera = () => { const next = !cameraOff; stream.current?.getVideoTracks().forEach(track => { track.enabled = !next; }); setCameraOff(next); };
-  return { call, local, remote, muted, cameraOff, error, duration, start, accept, reject: () => end(true), end, dismissError: () => setError(''), toggleMute, toggleCamera };
+  const toggleMute = () => { const next = !muted; stream.current?.getAudioTracks().forEach(track => { track.enabled = !next; }); setMuted(next); own.current.muted = next; shareMedia(); };
+  const toggleCamera = () => { const next = !cameraOff; stream.current?.getVideoTracks().forEach(track => { track.enabled = !next; }); setCameraOff(next); own.current.cameraOff = next; shareMedia(); };
+  return { call, local, remote, muted, cameraOff, peerMedia, latency, error, duration, start, accept, reject: () => end(true), end, dismissError: () => setError(''), toggleMute, toggleCamera };
 }
 export type CallController = ReturnType<typeof useCall>;

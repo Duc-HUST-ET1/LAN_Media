@@ -1,3 +1,6 @@
+// First, so the CSS layer order is set before any page's styles load.
+import './styles/app.css';
+import './styles/fonts.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';

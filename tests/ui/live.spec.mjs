@@ -58,29 +58,34 @@ test('@live two real accounts: registration, chat, files, video and voice calls'
       await a.getByRole('button', { name: type === 'video' ? 'Gọi video' : 'Gọi thoại', exact: true }).click();
       const ca = a.getByRole('dialog'), cb = b.getByRole('dialog');
       await expect(ca).toBeVisible();
-      await expect(cb.getByText('Cuộc gọi đến', { exact: true })).toBeVisible();
+      await expect(cb.getByText(type === 'video' ? 'Cuộc gọi video đến' : 'Cuộc gọi thoại đến', { exact: true })).toBeVisible();
       await cb.getByRole('button', { name: 'Trả lời', exact: true }).click();
       await expect(ca.getByText('Đã kết nối', { exact: true })).toBeVisible({ timeout: 45000 });
       await expect(cb.getByText('Đã kết nối', { exact: true })).toBeVisible({ timeout: 45000 });
       await expect(ca.getByRole('button', { name: 'Tắt mic', exact: true })).toBeEnabled();
       await ca.getByRole('button', { name: 'Tắt mic', exact: true }).click();
       await expect(ca.getByRole('button', { name: 'Bật mic', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      // The other person is told about a switched-off microphone and camera.
+      await expect(cb.getByText('đang tắt mic')).toBeAttached();
       if (type === 'video') {
         await expect.poll(() => a.locator('.call-main-video').evaluate(v => v.videoWidth)).toBeGreaterThan(0);
         await expect.poll(() => b.locator('.call-main-video').evaluate(v => v.videoWidth)).toBeGreaterThan(0);
         await ca.getByRole('button', { name: 'Tắt camera', exact: true }).click();
         await expect(ca.getByText('Camera đã tắt', { exact: true })).toBeVisible();
+        await expect(cb.getByText('Camera đang tắt', { exact: true })).toBeVisible();
+        await b.screenshot({ path: '.ui-review/screenshots/live-camera-off-mobile.png' });
         await ca.getByRole('button', { name: 'Bật camera', exact: true }).click();
         await a.keyboard.press('Escape');
-        await ca.getByRole('button', { name: 'Quay lại', exact: true }).click();
+        await a.getByRole('alertdialog').getByRole('button', { name: 'Quay lại', exact: true }).click();
         await expect.poll(() => a.locator('.call-main-video').evaluate(v => v.videoWidth)).toBeGreaterThan(0);
       }
+      await expect(ca.getByText(/ ms$/)).toBeVisible();
       await a.screenshot({ path: '.ui-review/screenshots/live-connected-' + type + '-desktop.png' });
       await b.screenshot({ path: '.ui-review/screenshots/live-connected-' + type + '-mobile.png' });
       await ca.getByRole('button', { name: 'Kết thúc', exact: true }).click();
       await expect(ca).not.toBeVisible();
       await expect(cb).not.toBeVisible();
-      expect(await a.evaluate(() => document.querySelector('.call-dialog').open)).toBe(false);
+      await expect(a.locator('.call-window')).toHaveCount(0);
       console.log('Live ' + type + ' call connected in both browser contexts, controls and hangup passed.');
     }
     expect(errors).toEqual([]);

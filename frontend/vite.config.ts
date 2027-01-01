@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -14,7 +15,8 @@ export default defineConfig(({ mode }) => {
   return {
     root: 'frontend',
     envDir: '..',
-    plugins: [react()],
+    plugins: [react(), tailwindcss()],
+    resolve: { alias: { '@': resolve(import.meta.dirname, 'src') } },
     // Backend development settings in .env must not ship React's development runtime.
     define: { 'process.env.NODE_ENV': JSON.stringify(mode === 'production' ? 'production' : 'development') },
     build: {

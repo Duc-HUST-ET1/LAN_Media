@@ -21,8 +21,8 @@ export function useCornerSnap<T extends HTMLElement>() {
     const measure = () => {
       const parent = element.offsetParent as HTMLElement | null; if (!parent) return;
       const right = parent.clientWidth - element.offsetLeft - element.offsetWidth, bottom = parent.clientHeight - element.offsetTop - element.offsetHeight;
-      const footer = parent.querySelector<HTMLElement>('.call-footer')?.offsetHeight ?? 0, header = parent.querySelector<HTMLElement>('.call-header')?.offsetHeight ?? 0;
-      bounds = { minX: 16 - element.offsetLeft, maxX: right - 16, minY: header + 8 - element.offsetTop, maxY: bottom - footer - 8 };
+      // The stylesheet's gap to the edge is kept in every corner.
+      bounds = { minX: right - element.offsetLeft, maxX: 0, minY: bottom - element.offsetTop, maxY: 0 };
     };
     const settle = (toX: number, toY: number, vx: number, vy: number) => {
       cancelAnimationFrame(frame);
