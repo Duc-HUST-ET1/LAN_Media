@@ -41,6 +41,8 @@ import { PhoneDisconnect } from '@phosphor-icons/react/dist/csr/PhoneDisconnect'
 import { PhoneIncoming } from '@phosphor-icons/react/dist/csr/PhoneIncoming';
 import { PhoneOutgoing } from '@phosphor-icons/react/dist/csr/PhoneOutgoing';
 import { PhoneX } from '@phosphor-icons/react/dist/csr/PhoneX';
+import { Moon } from '@phosphor-icons/react/dist/csr/Moon';
+import { Sun } from '@phosphor-icons/react/dist/csr/Sun';
 import { Plus } from '@phosphor-icons/react/dist/csr/Plus';
 import { ShieldCheck } from '@phosphor-icons/react/dist/csr/ShieldCheck';
 import { SidebarSimple } from '@phosphor-icons/react/dist/csr/SidebarSimple';
@@ -93,6 +95,7 @@ const icons = {
   'mic': Microphone,
   'mic-off': MicrophoneSlash,
   'paint': PaintBrush,
+  'moon': Moon,
   'panel': SidebarSimple,
   'paperclip': Paperclip,
   'phone-end': PhoneDisconnect,
@@ -108,6 +111,7 @@ const icons = {
   'shield': ShieldCheck,
   'speaker': SpeakerHigh,
   'speaker-off': SpeakerSlash,
+  'sun': Sun,
   'upload': UploadSimple,
   'user': User,
   'user-plus': UserPlus,
