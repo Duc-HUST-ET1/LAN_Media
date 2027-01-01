@@ -1,5 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Field, FieldContent, FieldDescription, FieldLabel } from '@/components/ui/field';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Progress } from '@/components/ui/progress';
+import { Switch } from '@/components/ui/switch';
 import type { AuthUser } from '../api/AuthApi';
 import { ChatApi, type Conversation, type ConversationFile } from '../api/ChatApi';
 import { FileApi } from '../api/FileApi';
@@ -13,9 +19,13 @@ import Icon, { type IconName } from '../components/common/Icon';
 import Avatar from '../components/common/Avatar';
 import FileIcon from '../components/common/FileIcon';
 import Logo from '../components/common/Logo';
-import Skeleton from '../components/common/Skeleton';
+import IconButton from '../components/common/IconButton';
+import SearchField from '../components/common/SearchField';
+import Segmented from '../components/common/Segmented';
+import { EmptyState, ListSkeleton, LoadError, UnreadBadge } from '../components/common/States';
 import { accents, readAppearance, saveAppearance } from '../utils/appearance';
 import { fileKind } from '../utils/files';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import { randomId } from '../utils/randomId';
 
 export type TabId = 'message' | 'users' | 'files' | 'calls' | 'settings' | 'profile';
@@ -32,14 +42,15 @@ const sections: { id: SettingsSection; icon: IconName; label: string }[] = [
 const categories = [{ id: 'all', label: 'Tất cả', icon: 'folder' }, { id: 'docs', label: 'Tài liệu', icon: 'file-text' }, { id: 'media', label: 'Ảnh & video', icon: 'image' }, { id: 'design', label: 'Thiết kế', icon: 'file-design' }] as const;
 function readStored<T>(key: string, fallback: T): T { try { return JSON.parse(localStorage.getItem(key) ?? 'null') ?? fallback; } catch { return fallback; } }
 function bytes(value: number) { if (value < 1024) return `${value} B`; const n = Math.min(3, Math.floor(Math.log(value) / Math.log(1024))); return `${(value / 1024 ** n).toFixed(1)} ${['B', 'KB', 'MB', 'GB'][n]}`; }
-function Empty({ icon, title, children }: { icon: IconName; title: string; children: ReactNode }) { return <div className="workspace-empty"><Icon name={icon} size={40} /><h3>{title}</h3><p>{children}</p></div>; }
-function Toggle({ label, description, value, onChange }: { label: string; description: string; value: boolean; onChange: () => void }) {
-  return <div className="toggle-row"><div><strong>{label}</strong><span>{description}</span></div><button type="button" className={`toggle-switch ${value ? 'on' : ''}`} role="switch" aria-label={label} aria-checked={value} onClick={onChange}><span /></button></div>;
+function SettingSwitch({ label, description, value, onChange }: { label: string; description: string; value: boolean; onChange: () => void }) {
+  const id = useId();
+  return <Field orientation="horizontal" className="justify-between gap-6 border-b py-4"><FieldContent><FieldLabel htmlFor={id} className="text-[0.9375rem] font-semibold">{label}</FieldLabel><FieldDescription id={`${id}-hint`}>{description}</FieldDescription></FieldContent><Switch id={id} aria-label={label} aria-describedby={`${id}-hint`} checked={value} onCheckedChange={onChange} /></Field>;
 }
 export default function DemoWorkspace({ user, call, initialTab = 'message', onNavigate, onLogout, websocketStatus }: {
   user: AuthUser; call: CallController; initialTab?: TabId; onNavigate: (tab: TabId) => void; onLogout: () => void; websocketStatus: 'connected' | 'connecting' | 'disconnected';
 }) {
   const activeTab = initialTab;
+  const narrow = useMediaQuery('(max-width: 760px)');
   const [people, setPeople] = useState<AuthUser[]>([]);
   const [online, setOnline] = useState<Set<string>>(new Set());
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -48,7 +59,6 @@ export default function DemoWorkspace({ user, call, initialTab = 'message', onNa
   const [filesLoading, setFilesLoading] = useState(false);
   const [error, setError] = useState('');
   const [fileError, setFileError] = useState('');
-  const [notice, setNotice] = useState('');
   const [query, setQuery] = useState('');
   const [fileQuery, setFileQuery] = useState('');
   const [contactFilter, setContactFilter] = useState<'all' | 'online'>('all');
@@ -70,7 +80,6 @@ export default function DemoWorkspace({ user, call, initialTab = 'message', onNa
   const [history, setHistory] = useState<CallEntry[]>(() => { try { return JSON.parse(sessionStorage.getItem(historyKey) ?? '[]') as CallEntry[]; } catch { return []; } });
   const [callFilter, setCallFilter] = useState<'all' | 'missed'>('all');
   const lastCall = useRef<CallState | null>(null);
-  const noticeTimer = useRef<number | undefined>(undefined);
   const fileInput = useRef<HTMLInputElement>(null);
   // Counts messages that arrive while their conversation is not on screen. Kept for this session only.
   const [unread, setUnread] = useState<Record<string, number>>({});
@@ -84,8 +93,6 @@ export default function DemoWorkspace({ user, call, initialTab = 'message', onNa
   const content = useRef<HTMLElement>(null);
   const shownTab = useRef(activeTab);
   useEffect(() => { if (shownTab.current === activeTab) return; shownTab.current = activeTab; content.current?.scrollTo(0, 0); content.current?.focus({ preventScroll: true }); }, [activeTab]);
-  const showNotice = useCallback((text: string) => { window.clearTimeout(noticeTimer.current); setNotice(text); noticeTimer.current = window.setTimeout(() => setNotice(''), 6500); }, []);
-  useEffect(() => () => window.clearTimeout(noticeTimer.current), []);
   useEffect(() => { saveAppearance({ dark, accent, fontSize }); }, [dark, accent, fontSize]);
   useEffect(() => { localStorage.setItem('lan-media.compact', JSON.stringify(compact)); }, [compact]);
   useEffect(() => { localStorage.setItem('lan-media.notifications', JSON.stringify(notifications)); }, [notifications]);
@@ -126,34 +133,34 @@ export default function DemoWorkspace({ user, call, initialTab = 'message', onNa
       const conversationId = message?.conversationId;
       if (message && conversationId && message.senderId !== user.id && (viewed.current !== conversationId || document.hidden)) setUnread(current => ({ ...current, [conversationId]: (current[conversationId] ?? 0) + 1 }));
       if (message?.type === 'FILE' && activeTab === 'files') void loadFiles();
-      if (message && message.senderId !== user.id && activeTab !== 'message' && (message.type === 'FILE' ? notifications.files : notifications.messages)) showNotice(`${message.senderName ?? 'Thành viên'} ${message.type === 'FILE' ? 'đã chia sẻ một tệp' : 'đã gửi tin nhắn mới'}`);
+      if (message && message.senderId !== user.id && activeTab !== 'message' && (message.type === 'FILE' ? notifications.files : notifications.messages)) toast.info(`${message.senderName ?? 'Thành viên'} ${message.type === 'FILE' ? 'đã chia sẻ một tệp' : 'đã gửi tin nhắn mới'}`);
     }
-  }), [activeTab, loadFiles, notifications, showNotice, user.id]);
+  }), [activeTab, loadFiles, notifications, user.id]);
   const filteredContacts = useMemo(() => people.filter(p => `${p.displayName} ${p.username}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()) && (contactFilter === 'all' || online.has(p.id))), [people, query, contactFilter, online]);
   const filteredFiles = useMemo(() => files.filter(file => (fileFilter === 'all' || fileKind(file.name).category === fileFilter) && `${file.name} ${file.senderName}`.toLocaleLowerCase().includes(fileQuery.toLocaleLowerCase())), [files, fileFilter, fileQuery]);
   async function openChat(person: AuthUser) {
     setBusyContact(person.id);
     try { const conversation = await ChatApi.direct(person.id); setChatId(conversation.id); onNavigate('message'); }
-    catch (cause) { showNotice(cause instanceof Error ? cause.message : 'Không thể mở trò chuyện.'); }
+    catch (cause) { toast.error(cause instanceof Error ? cause.message : 'Không thể mở trò chuyện.'); }
     finally { setBusyContact(null); }
   }
   async function startCall(person: { id: string; displayName: string }, type: 'voice' | 'video') {
     setBusyContact(person.id);
     try { await ChatApi.direct(person.id); await call.start(person.id, person.displayName, type); }
-    catch (cause) { showNotice(cause instanceof Error ? cause.message : 'Không thể bắt đầu cuộc gọi.'); }
+    catch (cause) { toast.error(cause instanceof Error ? cause.message : 'Không thể bắt đầu cuộc gọi.'); }
     finally { setBusyContact(null); }
   }
   async function uploadFile(file?: File) {
     if (!file || !uploadConversation) return;
     setUpload({ name: file.name, percent: 0 });
-    try { await FileApi.upload(uploadConversation, file, progress => setUpload({ name: file.name, percent: progress.percent })); await loadFiles(); showNotice('Đã chia sẻ tệp vào cuộc trò chuyện.'); }
-    catch (cause) { showNotice(cause instanceof Error ? cause.message : 'Không thể tải tệp lên.'); }
+    try { await FileApi.upload(uploadConversation, file, progress => setUpload({ name: file.name, percent: progress.percent })); await loadFiles(); toast.success('Đã chia sẻ tệp vào cuộc trò chuyện.'); }
+    catch (cause) { toast.error(cause instanceof Error ? cause.message : 'Không thể tải tệp lên.'); }
     finally { setUpload(null); }
   }
   async function download(file: ConversationFile) {
     setDownloading(file.id);
     try { await FileApi.download(file.id, file.name, () => undefined); }
-    catch (cause) { if (!(cause instanceof DOMException && cause.name === 'AbortError')) showNotice(cause instanceof Error ? cause.message : 'Không thể tải tệp xuống.'); }
+    catch (cause) { if (!(cause instanceof DOMException && cause.name === 'AbortError')) toast.error(cause instanceof Error ? cause.message : 'Không thể tải tệp xuống.'); }
     finally { setDownloading(null); }
   }
   const disabledCall = !!call.call || websocketStatus !== 'connected';
@@ -165,9 +172,9 @@ export default function DemoWorkspace({ user, call, initialTab = 'message', onNa
     <Avatar id={person.id} name={person.displayName} online={online.has(person.id)} />
     <div className="contact-copy"><h3 title={person.displayName}>{person.displayName}</h3><p title={`@${person.username}`}>@{person.username}</p></div>
     <div className="contact-actions">
-      <button className="icon-button" title={`Nhắn tin cho ${person.displayName}`} disabled={busyContact === person.id} onClick={() => void openChat(person)}><Icon name="message" size={22} /></button>
-      <button className="icon-button" title={`Gọi thoại cho ${person.displayName}`} disabled={disabledCall || busyContact === person.id} onClick={() => void startCall(person, 'voice')}><Icon name="call" size={22} /></button>
-      <button className="icon-button" title={`Gọi video cho ${person.displayName}`} disabled={disabledCall || busyContact === person.id} onClick={() => void startCall(person, 'video')}><Icon name="camera" size={22} /></button>
+      <IconButton variant="secondary" icon="message" label={`Nhắn tin cho ${person.displayName}`} hint="Nhắn tin" disabled={busyContact === person.id} onClick={() => void openChat(person)} />
+      <IconButton variant="secondary" icon="call" label={`Gọi thoại cho ${person.displayName}`} hint="Gọi thoại" disabled={disabledCall || busyContact === person.id} onClick={() => void startCall(person, 'voice')} />
+      <IconButton variant="secondary" icon="camera" label={`Gọi video cho ${person.displayName}`} hint="Gọi video" disabled={disabledCall || busyContact === person.id} onClick={() => void startCall(person, 'video')} />
     </div>
   </article>;
   const peopleGroups = [
@@ -176,35 +183,44 @@ export default function DemoWorkspace({ user, call, initialTab = 'message', onNa
   ].filter(group => group.people.length);
   const peopleList = <>
     <div className="people-tools">
-      <label className="search-box"><Icon name="search" /><input aria-label="Tìm thành viên" value={query} onChange={e => setQuery(e.target.value)} placeholder="Tìm tên hoặc tài khoản" /></label>
-      <div className="segmented" role="group" aria-label="Lọc thành viên">
-        <button aria-pressed={contactFilter === 'all'} onClick={() => setContactFilter('all')}>Tất cả</button>
-        <button aria-pressed={contactFilter === 'online'} onClick={() => setContactFilter('online')}>Trực tuyến</button>
-      </div>
+      <SearchField label="Tìm thành viên" value={query} onChange={setQuery} placeholder="Tìm tên hoặc tài khoản" />
+      <Segmented label="Lọc thành viên" value={contactFilter} onChange={setContactFilter} options={[{ value: 'all', label: 'Tất cả' }, { value: 'online', label: 'Trực tuyến' }]} />
     </div>
-    {loading && !people.length ? <Skeleton rows={6} label="Đang tải danh bạ" /> : error ? null : peopleGroups.length
+    {loading && !people.length ? <ListSkeleton rows={6} label="Đang tải danh bạ" /> : error ? null : peopleGroups.length
       ? peopleGroups.map(group => <section className="people-group" key={group.title}><h2>{group.title} <span>{group.people.length}</span></h2><div className="people-rows">{group.people.map(personRow)}</div></section>)
-      : <Empty icon="users" title={query || contactFilter === 'online' ? 'Không tìm thấy thành viên' : 'Chưa có thành viên nào khác'}>{query ? 'Thử tìm bằng tên hoặc tài khoản khác.' : contactFilter === 'online' ? 'Chọn Tất cả để xem cả các thành viên ngoại tuyến.' : 'Người đăng ký trên máy chủ này sẽ xuất hiện ở đây.'}</Empty>}
+      : <EmptyState icon="users" title={query || contactFilter === 'online' ? 'Không tìm thấy thành viên' : 'Chưa có thành viên nào khác'}>{query ? 'Thử tìm bằng tên hoặc tài khoản khác.' : contactFilter === 'online' ? 'Chọn Tất cả để xem cả các thành viên ngoại tuyến.' : 'Người đăng ký trên máy chủ này sẽ xuất hiện ở đây.'}</EmptyState>}
   </>;
-  const refreshButton = <button className="secondary-button refresh-button" onClick={() => void load()} disabled={loading}><Icon name="refresh" />{loading ? 'Đang tải…' : 'Làm mới'}</button>;
+  const refreshButton = <Button variant="outline" onClick={() => void load()} disabled={loading}><Icon name="refresh" />{loading ? 'Đang tải…' : 'Làm mới'}</Button>;
 
   return <div className={`demo-app-shell${activeTab === 'message' ? ' app-shell--chat' : ''}${compact ? ' is-compact' : ''}`} data-theme={dark ? 'dark' : 'light'}>
     <a className="skip-link" href="#workspace-content">Đến nội dung chính</a>
-    {notice && <div className="toast" role="status"><Icon name="info" /><span>{notice}</span><button className="icon-button" aria-label="Đóng thông báo" onClick={() => setNotice('')}><Icon name="x" size={18} /></button></div>}
 
     <aside className="rail">
       <a className="rail-logo" href="/chat" aria-label="LAN Media, về trang Tin nhắn" onClick={event => { event.preventDefault(); setChatId(null); onNavigate('message'); }}><Logo size={40} /><span>LAN Media</span></a>
-      <nav className="rail-nav" aria-label="Điều hướng chính">{navigation.map(item => <a href={item.path} key={item.id} className={`rail-button${activeTab === item.id ? ' active' : ''}`} aria-current={activeTab === item.id ? 'page' : undefined} onClick={event => { event.preventDefault(); setChatId(null); onNavigate(item.id); }}><Icon name={item.icon} size={24} weight={activeTab === item.id ? 'fill' : 'regular'} /><span>{item.label}</span>{item.id === 'message' && unreadTotal > 0 && <span className="badge">{unreadTotal > 99 ? '99+' : unreadTotal}<span className="sr-only"> tin nhắn chưa đọc</span></span>}</a>)}</nav>
+      <nav className="rail-nav" aria-label="Điều hướng chính">{navigation.map(item => <a href={item.path} key={item.id} className={`rail-button${activeTab === item.id ? ' active' : ''}`} aria-current={activeTab === item.id ? 'page' : undefined} onClick={event => { event.preventDefault(); setChatId(null); onNavigate(item.id); }}><Icon name={item.icon} size={24} weight={activeTab === item.id ? 'fill' : 'regular'} /><span>{item.label}</span>{item.id === 'message' && unreadTotal > 0 && <UnreadBadge count={unreadTotal} />}</a>)}</nav>
       <div className="rail-foot">
         <span className={`link-status is-${websocketStatus}`} role="status"><i aria-hidden="true" /><span>{statusText}</span></span>
         <button className={`rail-button${activeTab === 'settings' ? ' active' : ''}`} aria-label="Cài đặt" aria-current={activeTab === 'settings' ? 'page' : undefined} onClick={() => onNavigate('settings')}><Icon name="settings" size={24} weight={activeTab === 'settings' ? 'fill' : 'regular'} /><span>Cài đặt</span></button>
-        <button className={`rail-profile${activeTab === 'profile' ? ' active' : ''}`} aria-label="Hồ sơ cá nhân" title="Hồ sơ cá nhân" onClick={() => onNavigate('profile')}><Avatar id={user.id} name={user.displayName} /></button>
+        <DropdownMenu>
+          <DropdownMenuTrigger className={`rail-profile${activeTab === 'profile' ? ' active' : ''}`} aria-label={`Tài khoản ${user.displayName}`}><Avatar id={user.id} name={user.displayName} /></DropdownMenuTrigger>
+          <DropdownMenuContent side={narrow ? 'bottom' : 'right'} align="end" sideOffset={10}>
+            <DropdownMenuGroup>
+              <DropdownMenuLabel className="grid max-w-64 text-foreground"><span className="truncate text-[0.9375rem] font-semibold">{user.displayName}</span><span className="truncate font-normal text-muted-foreground">@{user.username}</span></DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => onNavigate('profile')}><Icon name="user" />Hồ sơ cá nhân</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => { setSettingsSection('appearance'); onNavigate('settings'); }}><Icon name="paint" />Tùy chỉnh giao diện</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setDark(value => !value)}><Icon name={dark ? 'sun' : 'moon'} />{dark ? 'Chuyển sang nền sáng' : 'Chuyển sang nền tối'}</DropdownMenuItem>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onClick={onLogout}><Icon name="logout" />Đăng xuất</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </aside>
 
     <main id="workspace-content" ref={content} tabIndex={-1} className={activeTab === 'message' ? 'live-chat-area' : `workspace-content workspace-content--${activeTab}`}>
       {activeTab === 'message' ? <ChatPage userId={user.id} call={call} initialConversationId={chatId} websocketStatus={websocketStatus} unread={unread} onView={onView} /> : <>
-        {error && <div className="workspace-alert" role="alert"><Icon name="warning" size={24} /><div><strong>Không thể tải dữ liệu</strong><p>{error}</p></div><button className="secondary-button" onClick={() => void load()}>Thử lại</button></div>}
+        {error && <LoadError title="Không thể tải dữ liệu" message={error} onRetry={() => void load()} />}
         {activeTab === 'profile' && <ProfilePage user={user} onLogout={onLogout} />}
 
         {activeTab === 'users' && <>
@@ -213,48 +229,48 @@ export default function DemoWorkspace({ user, call, initialTab = 'message', onNa
         </>}
 
         {activeTab === 'calls' && <>
-          <header className="page-heading"><h1>Cuộc gọi</h1><div className="page-heading-actions">{refreshButton}<button className="primary-button" onClick={() => document.querySelector<HTMLInputElement>('[aria-label="Tìm thành viên"]')?.focus()}><Icon name="plus" weight="bold" />Cuộc gọi mới</button></div></header>
+          <header className="page-heading"><h1>Cuộc gọi</h1><div className="page-heading-actions">{refreshButton}<Button onClick={() => document.querySelector<HTMLInputElement>('[aria-label="Tìm thành viên"]')?.focus()}><Icon name="plus" weight="bold" />Cuộc gọi mới</Button></div></header>
           <div className="calls-columns">
             <section className="calls-people" aria-label="Gọi cho thành viên">{peopleList}</section>
             <section className="call-history" aria-labelledby="call-history-title">
               <div className="call-history-heading"><div><h2 id="call-history-title">Gần đây</h2><p>Các cuộc gọi trong phiên này, trên thiết bị này</p></div>
-                <div className="segmented" role="group" aria-label="Lọc cuộc gọi"><button aria-pressed={callFilter === 'all'} onClick={() => setCallFilter('all')}>Mọi cuộc gọi</button><button aria-pressed={callFilter === 'missed'} onClick={() => setCallFilter('missed')}>Chưa kết nối</button></div></div>
+                <Segmented label="Lọc cuộc gọi" value={callFilter} onChange={setCallFilter} options={[{ value: 'all', label: 'Mọi cuộc gọi' }, { value: 'missed', label: 'Chưa kết nối' }]} /></div>
               {shownHistory.length ? shownHistory.map(item => <div className={`history-row${item.missed ? ' missed' : ''}`} key={item.id}>
                 <Avatar id={item.peerId} name={item.name} />
                 <div className="contact-copy"><h3>{item.name}</h3><p><Icon name={item.missed ? 'phone-missed' : item.incoming ? 'phone-in' : 'phone-out'} size={16} />{item.missed ? 'Chưa kết nối' : item.incoming ? 'Gọi đến' : 'Gọi đi'}{item.duration > 0 && <span className="numeric">{Math.floor(item.duration / 60)}:{String(item.duration % 60).padStart(2, '0')}</span>}</p></div>
                 <time dateTime={new Date(item.time).toISOString()}>{new Intl.DateTimeFormat('vi-VN', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }).format(item.time)}</time>
-                <button className="icon-button" title={`Gọi lại ${item.name}`} disabled={disabledCall} onClick={() => void startCall({ id: item.peerId, displayName: item.name }, item.type)}><Icon name={item.type === 'video' ? 'camera' : 'call'} size={22} /></button>
-              </div>) : <Empty icon="call" title="Chưa có cuộc gọi">{callFilter === 'missed' ? 'Các cuộc gọi chưa kết nối sẽ xuất hiện ở đây.' : 'Chọn một người trong danh sách để gọi.'}</Empty>}
+                <IconButton className="text-primary-text" icon={item.type === 'video' ? 'camera' : 'call'} label={`Gọi lại ${item.name}`} hint="Gọi lại" disabled={disabledCall} onClick={() => void startCall({ id: item.peerId, displayName: item.name }, item.type)} />
+              </div>) : <EmptyState icon="call" title="Chưa có cuộc gọi">{callFilter === 'missed' ? 'Các cuộc gọi chưa kết nối sẽ xuất hiện ở đây.' : 'Chọn một người trong danh sách để gọi.'}</EmptyState>}
             </section>
           </div>
         </>}
 
         {activeTab === 'files' && <>
-          <header className="page-heading"><h1>Tệp</h1><div className="page-heading-actions">{refreshButton}<button className="primary-button mobile-upload-toggle" aria-expanded={uploadPanelOpen} onClick={() => setUploadPanelOpen(p => !p)}><Icon name="upload" />Chia sẻ tệp</button></div></header>
+          <header className="page-heading"><h1>Tệp</h1><div className="page-heading-actions">{refreshButton}<Button className="hidden max-[760px]:inline-flex" aria-expanded={uploadPanelOpen} onClick={() => setUploadPanelOpen(p => !p)}><Icon name="upload" />Chia sẻ tệp</Button></div></header>
           <div className={`files-workspace${uploadPanelOpen ? ' show-upload' : ''}`}>
             <aside className="files-sidebar">
               <nav aria-label="Loại tệp" className="files-nav">{categories.map(cat => <button key={cat.id} className={`side-item${fileFilter === cat.id ? ' active' : ''}`} onClick={() => setFileFilter(cat.id)} aria-pressed={fileFilter === cat.id}><Icon name={cat.icon} size={22} weight={fileFilter === cat.id ? 'fill' : 'regular'} /><span>{cat.label}</span><small>{files.filter(f => cat.id === 'all' || fileKind(f.name).category === cat.id).length}</small></button>)}</nav>
               <div className="file-upload-panel">
-                <label className="field" htmlFor="upload-conversation">Chia sẻ vào cuộc trò chuyện<select id="upload-conversation" value={uploadConversation} onChange={e => setUploadConversation(e.target.value)}><option value="">Chọn cuộc trò chuyện</option>{conversations.map(c => <option key={c.id} value={c.id}>{conversationLabel(c)}</option>)}</select></label>
-                <button className="primary-button" disabled={!uploadConversation || !!upload} onClick={() => fileInput.current?.click()}><Icon name="upload" />{upload ? 'Đang chia sẻ…' : 'Tải tệp lên'}</button>
+                <Field><FieldLabel htmlFor="upload-conversation">Chia sẻ vào cuộc trò chuyện</FieldLabel><NativeSelect id="upload-conversation" value={uploadConversation} onChange={e => setUploadConversation(e.target.value)}><NativeSelectOption value="">Chọn cuộc trò chuyện</NativeSelectOption>{conversations.map(c => <NativeSelectOption key={c.id} value={c.id}>{conversationLabel(c)}</NativeSelectOption>)}</NativeSelect></Field>
+                <Button disabled={!uploadConversation || !!upload} onClick={() => fileInput.current?.click()}><Icon name="upload" />{upload ? 'Đang chia sẻ…' : 'Tải tệp lên'}</Button>
                 <input ref={fileInput} type="file" hidden onChange={e => { void uploadFile(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} />
-                {upload ? <div className="upload-progress" role="status"><strong title={upload.name}>{upload.name}</strong><progress max={100} value={upload.percent} /><span className="numeric">{upload.percent === undefined ? 'Đang tải…' : `${upload.percent}%`}</span></div> : <p>Mọi người trong cuộc trò chuyện đã chọn sẽ nhận được tệp.</p>}
+                {upload ? <div className="upload-progress" role="status"><strong title={upload.name}>{upload.name}</strong><Progress value={upload.percent ?? null} aria-label={`Đang tải lên ${upload.name}`} /><span className="numeric">{upload.percent === undefined ? 'Đang tải…' : `${upload.percent}%`}</span></div> : <p>Mọi người trong cuộc trò chuyện đã chọn sẽ nhận được tệp.</p>}
               </div>
             </aside>
             <section className="file-results">
               <div className="file-tools">
-                <label className="search-box"><Icon name="search" /><input aria-label="Tìm tệp" value={fileQuery} onChange={e => setFileQuery(e.target.value)} placeholder="Tìm tên tệp hoặc người gửi" /></label>
-                <div className="segmented" role="group" aria-label="Kiểu hiển thị"><button title="Dạng danh sách" aria-pressed={fileView === 'list'} onClick={() => setFileView('list')}><Icon name="list" /></button><button title="Dạng lưới" aria-pressed={fileView === 'grid'} onClick={() => setFileView('grid')}><Icon name="grid" /></button></div>
+                <SearchField label="Tìm tệp" value={fileQuery} onChange={setFileQuery} placeholder="Tìm tên tệp hoặc người gửi" />
+                <Segmented label="Kiểu hiển thị" value={fileView} onChange={setFileView} options={[{ value: 'list', label: 'Dạng danh sách', icon: 'list' }, { value: 'grid', label: 'Dạng lưới', icon: 'grid' }]} />
               </div>
               <p className="file-summary numeric">{filteredFiles.length} tệp, tổng {bytes(filteredFiles.reduce((sum, f) => sum + f.size, 0))}</p>
-              {fileError && <div className="workspace-alert" role="alert"><Icon name="warning" size={24} /><div><strong>Không thể tải tệp</strong><p>{fileError}</p></div><button className="secondary-button" onClick={() => void loadFiles()}>Thử lại</button></div>}
-              {filesLoading && !files.length ? <Skeleton rows={5} label="Đang tải tệp" /> : fileError ? null : !filteredFiles.length ? <Empty icon="folder" title={fileQuery ? 'Không tìm thấy tệp' : 'Chưa có tệp nào'}>{fileQuery ? 'Thử một tên tệp hoặc người gửi khác.' : 'Tệp gửi trong các cuộc trò chuyện sẽ xuất hiện ở đây.'}</Empty>
+              {fileError && <LoadError title="Không thể tải tệp" message={fileError} onRetry={() => void loadFiles()} />}
+              {filesLoading && !files.length ? <ListSkeleton rows={5} label="Đang tải tệp" /> : fileError ? null : !filteredFiles.length ? <EmptyState icon="folder" title={fileQuery ? 'Không tìm thấy tệp' : 'Chưa có tệp nào'}>{fileQuery ? 'Thử một tên tệp hoặc người gửi khác.' : 'Tệp gửi trong các cuộc trò chuyện sẽ xuất hiện ở đây.'}</EmptyState>
                 : <div className={fileView === 'grid' ? 'files-grid-view' : 'files-list-view'}>
                   {fileView === 'list' && <div className="files-list-header" aria-hidden="true"><span>Tên tệp</span><span>Người gửi</span><span>Ngày gửi</span><span /></div>}
                   {filteredFiles.map(file => <article key={file.id} className={fileView === 'grid' ? 'file-card' : 'files-list-row'}>
                     <div className="files-list-name"><FileIcon name={file.name} size={fileView === 'grid' ? 40 : 28} /><div><strong title={file.name}>{file.name}</strong><small className="numeric">{bytes(file.size)}</small></div></div>
                     <span className="files-meta-cell" title={file.senderName}>{file.senderName}</span><time className="files-meta-cell" dateTime={file.createdAt}>{new Date(file.createdAt).toLocaleDateString('vi-VN')}</time>
-                    <button className="icon-button" title={`Tải xuống ${file.name}`} disabled={downloading === file.id} onClick={() => void download(file)}>{downloading === file.id ? <span className="loading-spinner" /> : <Icon name="download" size={22} />}</button>
+                    <IconButton className="file-download" icon="download" label={`Tải xuống ${file.name}`} hint="Tải xuống" loading={downloading === file.id} disabled={downloading === file.id} onClick={() => void download(file)} />
                   </article>)}
                 </div>}
             </section>
@@ -269,19 +285,19 @@ export default function DemoWorkspace({ user, call, initialTab = 'message', onNa
               {settingsSection === 'general' && <SettingsOverview user={user} onSelect={setSettingsSection} onProfile={() => onNavigate('profile')} />}
               {settingsSection === 'network' && <NetworkManagement websocketStatus={websocketStatus} />}
               {settingsSection === 'notifications' && <div className="settings-section"><h2>Thông báo</h2><p className="section-description">Hiện trong ứng dụng khi bạn đang ở trang khác. Thay đổi được lưu ngay trên trình duyệt này.</p>
-                <Toggle label="Tin nhắn mới" description="Hiện tên người gửi khi có tin nhắn mới." value={notifications.messages} onChange={() => setNotifications(p => ({ ...p, messages: !p.messages }))} />
-                <Toggle label="Tệp được chia sẻ" description="Báo khi có thành viên gửi tệp." value={notifications.files} onChange={() => setNotifications(p => ({ ...p, files: !p.files }))} /></div>}
+                <SettingSwitch label="Tin nhắn mới" description="Hiện tên người gửi khi có tin nhắn mới." value={notifications.messages} onChange={() => setNotifications(p => ({ ...p, messages: !p.messages }))} />
+                <SettingSwitch label="Tệp được chia sẻ" description="Báo khi có thành viên gửi tệp." value={notifications.files} onChange={() => setNotifications(p => ({ ...p, files: !p.files }))} /></div>}
               {settingsSection === 'security' && <div className="settings-section"><h2>Tài khoản & bảo mật</h2><p className="section-description">Phiên đăng nhập do máy chủ LAN Media quản lý.</p>
                 <div className="account-line"><Avatar id={user.id} name={user.displayName} /><div className="contact-copy"><h3>{user.displayName}</h3><p>{user.email}</p></div></div>
-                <div className="settings-actions"><button className="secondary-button" onClick={() => setSettingsSection('network')}><Icon name="devices" />Quản lý thiết bị & phiên đăng nhập</button><button className="danger-button" onClick={onLogout}><Icon name="logout" />Đăng xuất tài khoản</button></div></div>}
+                <div className="settings-actions"><Button variant="outline" onClick={() => setSettingsSection('network')}><Icon name="devices" />Quản lý thiết bị & phiên đăng nhập</Button><Button variant="destructive" onClick={onLogout}><Icon name="logout" />Đăng xuất tài khoản</Button></div></div>}
               {settingsSection === 'appearance' && <div className="settings-section"><h2>Giao diện</h2><p className="section-description">Các lựa chọn được lưu ngay trên trình duyệt này.</p>
                 <h3>Nền</h3>
                 <div className="theme-previews"><button className="theme-preview" aria-label="Sáng" aria-pressed={!dark} onClick={() => setDark(false)}><span className="theme-mini light" aria-hidden="true"><i /><i /><i /></span><strong>Sáng</strong></button><button className="theme-preview" aria-label="Tối" aria-pressed={dark} onClick={() => setDark(true)}><span className="theme-mini dark" aria-hidden="true"><i /><i /><i /></span><strong>Tối</strong></button></div>
                 <h3>Màu nhấn</h3>
                 <div className="accent-colors">{accents.map(color => <button key={color.value} className="accent-swatch" title={color.name} aria-label={color.name} aria-pressed={accent === color.value} style={{ background: color.value }} onClick={() => setAccent(color.value)}>{accent === color.value && <Icon name="check" weight="bold" />}</button>)}</div>
                 <h3>Kích thước chữ</h3>
-                <div className="segmented" role="group" aria-label="Kích thước chữ"><button aria-pressed={fontSize === 'standard'} onClick={() => setFontSize('standard')}>Tiêu chuẩn</button><button aria-pressed={fontSize === 'large'} onClick={() => setFontSize('large')}>Lớn</button></div>
-                <Toggle label="Chế độ nhỏ gọn" description="Thu hẹp khoảng cách để danh sách hiện được nhiều hơn." value={compact} onChange={() => setCompact(p => !p)} /></div>}
+                <Segmented label="Kích thước chữ" value={fontSize} onChange={setFontSize} options={[{ value: 'standard', label: 'Tiêu chuẩn' }, { value: 'large', label: 'Lớn' }]} />
+                <SettingSwitch label="Chế độ nhỏ gọn" description="Thu hẹp khoảng cách để danh sách hiện được nhiều hơn." value={compact} onChange={() => setCompact(p => !p)} /></div>}
             </section>
           </div>
         </>}

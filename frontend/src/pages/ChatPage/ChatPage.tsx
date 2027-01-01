@@ -7,9 +7,19 @@ import './ChatPage.css';
 import type { CallController } from '../../hooks/useCall';
 import Icon from '../../components/common/Icon';
 import Avatar from '../../components/common/Avatar';
-import Skeleton from '../../components/common/Skeleton';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
+import FormDialog from '../../components/common/FormDialog';
+import IconButton from '../../components/common/IconButton';
+import SearchField from '../../components/common/SearchField';
+import Segmented from '../../components/common/Segmented';
+import { EmptyState, ListSkeleton, UnreadBadge } from '../../components/common/States';
+import { Button } from '@/components/ui/button';
+import { Field, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Progress } from '@/components/ui/progress';
+import { Spinner } from '@/components/ui/spinner';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import FileIcon from '../../components/common/FileIcon';
-import Modal from '../../components/common/Modal/Modal';
 const timeOf = (value: string) => new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' }).format(new Date(value));
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 function dayLabel(value: string): string {
@@ -30,12 +40,12 @@ function continues(message: ChatMessage, previous?: ChatMessage): boolean {
 const phone = '(max-width: 760px)';
 const openedFromHistory = () => (history.state as { lanChat?: string } | null)?.lanChat ?? null;
 type Contact = Awaited<ReturnType<typeof ChatApi.contacts>>[number];
-function MemberPicker({ people, total, online, query, onQuery, searchLabel, listLabel, emptyText, selected, onToggle, autoFocus }: { people: Contact[]; total: number; online: Set<string>; query: string; onQuery: (value: string) => void; searchLabel: string; listLabel: string; emptyText: string; selected: string[]; onToggle: (id: string) => void; autoFocus?: boolean }) {
+function MemberPicker({ people, total, online, query, onQuery, searchLabel, listLabel, emptyText, selected, onToggle }: { people: Contact[]; total: number; online: Set<string>; query: string; onQuery: (value: string) => void; searchLabel: string; listLabel: string; emptyText: string; selected: string[]; onToggle: (id: string) => void }) {
   const text = query.trim().toLocaleLowerCase();
   const matches = people.filter(person => `${person.displayName} ${person.username}`.toLocaleLowerCase().includes(text));
   return <>
     <div className="picker-heading"><strong>Thành viên</strong><span className="numeric">Đã chọn {selected.length}/{total}</span></div>
-    <label className="search-box"><Icon name="search" /><input value={query} onChange={event => onQuery(event.target.value)} placeholder="Tìm tên hoặc tài khoản" aria-label={searchLabel} autoFocus={autoFocus} /></label>
+    <SearchField label={searchLabel} value={query} onChange={onQuery} placeholder="Tìm tên hoặc tài khoản" />
     <div className="picker-list" role="group" aria-label={listLabel}>
       {matches.map(person => <button type="button" key={person.id} className="picker-person" onClick={() => onToggle(person.id)} aria-pressed={selected.includes(person.id)}>
         <Avatar id={person.id} name={person.displayName} online={online.has(person.id)} /><span className="conversation-copy"><strong>{person.displayName}</strong><small>@{person.username}</small></span><span className="picker-check" aria-hidden="true"><Icon name="check" size={16} weight="bold" /></span>
@@ -56,8 +66,7 @@ export default function ChatPage({ userId, call, initialConversationId = null, w
   const [initialLoading, setInitialLoading] = useState(true);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [messageVersion, setMessageVersion] = useState(0);
-  const [narrow, setNarrow] = useState(() => matchMedia(phone).matches);
-  useEffect(() => { const query = matchMedia(phone); const change = () => setNarrow(query.matches); query.addEventListener('change', change); return () => query.removeEventListener('change', change); }, []);
+  const narrow = useMediaQuery(phone);
   // On phones an open conversation is a history entry, so the system Back button returns to the list.
   useEffect(() => { const back = () => { const id = openedFromHistory(); if (id) setActiveId(id); setMobileChatOpen(!!id); }; window.addEventListener('popstate', back); return () => window.removeEventListener('popstate', back); }, []);
   const openChatView = useCallback((id: string) => { setActiveId(id); setMobileChatOpen(true); if (matchMedia(phone).matches) history[openedFromHistory() ? 'replaceState' : 'pushState']({ lanChat: id }, ''); }, []);
@@ -84,6 +93,8 @@ export default function ChatPage({ userId, call, initialConversationId = null, w
   const [addMembersQuery, setAddMembersQuery] = useState('');
   const [addMemberIds, setAddMemberIds] = useState<string[]>([]);
   const [addMembersError, setAddMembersError] = useState('');
+  const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
+  const [removeError, setRemoveError] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
   const composerInput = useRef<HTMLTextAreaElement>(null);
   const infoClose = useRef<HTMLButtonElement>(null);
@@ -173,16 +184,6 @@ export default function ChatPage({ userId, call, initialConversationId = null, w
     return () => cancelAnimationFrame(frame);
   }, [messages, mobileChatOpen]);
   async function openDirect(id: string) { setBusy(true); try { const conversation = await ChatApi.direct(id); await refresh(); openChatView(conversation.id); } catch (e) { setError(e instanceof Error ? e.message : 'Không thể mở trò chuyện.'); } finally { setBusy(false); } }
-  function closeGroupModal() {
-    if (busy) return;
-    setGroupModalOpen(false);
-    setGroupCreateError('');
-  }
-  function closeAddMembersModal() {
-    if (busy) return;
-    setAddMembersModalOpen(false);
-    setAddMembersError('');
-  }
   async function createGroup() {
     const name = groupName.trim();
     if (!name) { setGroupCreateError('Vui lòng nhập tên nhóm.'); return; }
@@ -246,7 +247,7 @@ export default function ChatPage({ userId, call, initialConversationId = null, w
       setDownloads(old => ({ ...old, [fileId]: { ...old[fileId], status: 'failed', error: cause instanceof Error ? cause.message : 'Không tải được tệp.' } }));
     }
   }
-  async function addPeople() {
+  function addPeople() {
     if (!active || active.type !== 'GROUP') return;
     setAddMembersQuery('');
     setAddMemberIds([]);
@@ -267,9 +268,12 @@ export default function ChatPage({ userId, call, initialConversationId = null, w
     } catch (e) { setAddMembersError(e instanceof Error ? e.message : 'Không thể thêm thành viên.'); }
     finally { setBusy(false); }
   }
-  async function removePerson(id: string, name: string) {
-    if (!active || !window.confirm(`Xóa ${name} khỏi nhóm này?`)) return;
-    try { await ChatApi.removeMember(active.id, id); await refresh(); } catch (e) { setError(e instanceof Error ? e.message : 'Không thể xóa thành viên.'); }
+  async function removePerson() {
+    if (!active || !removing) return;
+    setBusy(true); setRemoveError('');
+    try { await ChatApi.removeMember(active.id, removing.id); await refresh(); setRemoving(null); }
+    catch (e) { setRemoveError(e instanceof Error ? e.message : 'Không thể xóa thành viên.'); }
+    finally { setBusy(false); }
   }
   const isAdmin = !!active?.members.some(member => member.role === 'ADMIN' && member.userId === userId);
   const isGroup = active?.type === 'GROUP';
@@ -278,12 +282,12 @@ export default function ChatPage({ userId, call, initialConversationId = null, w
   const availablePeople = contacts.filter(person => !active?.members.some(member => member.userId === person.id));
   const toggleId = (id: string) => (current: string[]) => current.includes(id) ? current.filter(item => item !== id) : [...current, id];
   return <div className={`chat-page${mobileChatOpen ? ' mobile-chat-open' : ''}${infoOpen ? ' info-open' : ''}`}>
-    {error && <div className="chat-error" role="alert"><Icon name="warning" /><span>{error}</span><button className="secondary-button" onClick={() => { setError(''); setMessageVersion(p => p + 1); void refresh(); }}>Thử lại</button><button className="icon-button" aria-label="Đóng lỗi" onClick={() => setError('')}><Icon name="x" size={18} /></button></div>}
+    {error && <div className="chat-error" role="alert"><Icon name="warning" /><span>{error}</span><Button variant="outline" onClick={() => { setError(''); setMessageVersion(p => p + 1); void refresh(); }}>Thử lại</Button><IconButton icon="x" iconSize={18} label="Đóng lỗi" hint="Đóng" onClick={() => setError('')} /></div>}
     <aside className="conversation-panel">
-      <header className="panel-heading"><h1>Tin nhắn</h1><button className="icon-button new-group" aria-label="Tạo nhóm mới" title="Tạo nhóm mới" onClick={() => { setGroupCreateError(''); setGroupModalOpen(true); }} disabled={busy || !contacts.length}><Icon name="user-plus" size={24} /></button></header>
-      <label className="search-box"><Icon name="search" /><input aria-label="Tìm người hoặc nhóm" value={query} onChange={event => setQuery(event.target.value)} placeholder="Tìm người hoặc nhóm" /></label>
+      <header className="panel-heading"><h1>Tin nhắn</h1><IconButton className="text-primary-text" icon="user-plus" iconSize={24} label="Tạo nhóm mới" onClick={() => { setGroupCreateError(''); setGroupModalOpen(true); }} disabled={busy || !contacts.length} /></header>
+      <div className="px-4"><SearchField label="Tìm người hoặc nhóm" value={query} onChange={setQuery} placeholder="Tìm người hoặc nhóm" /></div>
       {!query.trim() && onlineContacts.length > 0 && <section className="online-people" aria-label="Thành viên đang trực tuyến">{onlineContacts.slice(0, 8).map(person => <button key={person.id} aria-label={`Trò chuyện với ${person.displayName}`} title={person.displayName} onClick={() => void openDirect(person.id)} disabled={busy}><Avatar id={person.id} name={person.displayName} online /><small>{person.displayName.trim().split(/\s+/).at(-1)}</small></button>)}</section>}
-      <div className="segmented conversation-filter" role="group" aria-label="Lọc cuộc trò chuyện"><button aria-pressed={conversationFilter === 'all'} onClick={() => setConversationFilter('all')}>Tất cả</button><button aria-pressed={conversationFilter === 'groups'} onClick={() => setConversationFilter('groups')}>Nhóm</button></div>
+      <Segmented className="conversation-filter" label="Lọc cuộc trò chuyện" value={conversationFilter} onChange={setConversationFilter} options={[{ value: 'all', label: 'Tất cả' }, { value: 'groups', label: 'Nhóm' }]} />
       <div className="conversation-list">
         {visibleConversations.map(conversation => {
           const peer = conversation.members.find(member => member.userId !== userId);
@@ -292,31 +296,31 @@ export default function ChatPage({ userId, call, initialConversationId = null, w
           const label = group ? conversation.name ?? 'Nhóm' : peer?.displayName ?? 'Trò chuyện';
           return <button key={conversation.id} onClick={() => { openChatView(conversation.id); }} className={`conversation${activeId === conversation.id ? ' active' : ''}${waiting ? ' unread' : ''}`} aria-current={activeId === conversation.id ? 'true' : undefined}>
             <Avatar id={peer?.userId ?? conversation.id} name={label} group={group} online={!group && peer ? online.has(peer.userId) : undefined} />
-            <span className="conversation-copy"><span className="conversation-top"><strong>{label}</strong><time dateTime={conversation.updatedAt}>{listTime(conversation.updatedAt)}</time></span><span className="conversation-bottom"><small>{group ? `${conversation.members.length} thành viên` : `@${peer?.username ?? ''}`}</small>{waiting > 0 && <span className="badge">{waiting > 99 ? '99+' : waiting}<span className="sr-only"> tin nhắn chưa đọc</span></span>}</span></span>
+            <span className="conversation-copy"><span className="conversation-top"><strong>{label}</strong><time dateTime={conversation.updatedAt}>{listTime(conversation.updatedAt)}</time></span><span className="conversation-bottom"><small>{group ? `${conversation.members.length} thành viên` : `@${peer?.username ?? ''}`}</small>{waiting > 0 && <UnreadBadge count={waiting} />}</span></span>
           </button>;
         })}
         {matchingContacts.map(person => <button key={person.id} className="conversation" onClick={() => void openDirect(person.id)} disabled={busy}>
           <Avatar id={person.id} name={person.displayName} online={online.has(person.id)} /><span className="conversation-copy"><strong>{person.displayName}</strong><small>@{person.username}, chưa nhắn tin</small></span>
         </button>)}
-        {initialLoading && <Skeleton rows={6} label="Đang tải trò chuyện" />}
+        {initialLoading && <ListSkeleton rows={6} label="Đang tải trò chuyện" />}
         {!initialLoading && !error && !visibleConversations.length && !matchingContacts.length && <p className="list-empty">{query.trim() ? 'Không tìm thấy người hoặc cuộc trò chuyện nào.' : conversationFilter === 'groups' ? 'Chưa có nhóm nào. Bấm biểu tượng thêm người ở trên để tạo nhóm.' : 'Chưa có ai khác trên máy chủ này. Khi có người đăng ký, bạn sẽ thấy họ ở đây.'}</p>}
       </div>
     </aside>
 
     <section className="chat-panel" aria-label="Cuộc trò chuyện">{active ? <>
       <header className="chat-header">
-        <button className="icon-button chat-back" aria-label="Quay lại danh sách trò chuyện" onClick={closeChatView}><Icon name="back" size={24} /></button>
+        <IconButton className="-mr-2 hidden max-[760px]:inline-flex" icon="back" iconSize={24} label="Quay lại danh sách trò chuyện" hint="Quay lại" onClick={closeChatView} />
         <Avatar id={activePeer?.userId ?? active.id} name={activeTitle} group={isGroup} online={isGroup ? undefined : peerOnline} />
         <div className="contact-copy"><h2 title={activeTitle}>{activeTitle}</h2><p>{isGroup ? `${active.members.length} thành viên` : peerOnline ? 'Đang trực tuyến' : 'Ngoại tuyến'}</p></div>
         <div className="header-actions">
-          {!isGroup && <><button className="icon-button" title="Gọi thoại" disabled={callDisabled} onClick={() => activePeer && void call.start(activePeer.userId, activeTitle, 'voice')}><Icon name="call" size={24} /></button><button className="icon-button" title="Gọi video" disabled={callDisabled} onClick={() => activePeer && void call.start(activePeer.userId, activeTitle, 'video')}><Icon name="camera" size={24} /></button></>}
-          {isGroup && isAdmin && <button className="icon-button" title="Thêm thành viên" onClick={() => void addPeople()}><Icon name="user-plus" size={24} /></button>}
-          <button className="icon-button chat-details-button" aria-label="Chi tiết cuộc trò chuyện" aria-expanded={infoOpen} onClick={() => setInfoOpen(p => !p)}><Icon name="panel" size={24} /></button>
+          {!isGroup && <><IconButton className="text-primary-text" icon="call" iconSize={24} label="Gọi thoại" disabled={callDisabled} onClick={() => activePeer && void call.start(activePeer.userId, activeTitle, 'voice')} /><IconButton className="text-primary-text" icon="camera" iconSize={24} label="Gọi video" disabled={callDisabled} onClick={() => activePeer && void call.start(activePeer.userId, activeTitle, 'video')} /></>}
+          {isGroup && isAdmin && <IconButton className="text-primary-text" icon="user-plus" iconSize={24} label="Thêm thành viên" onClick={addPeople} />}
+          <IconButton className="hidden max-[1379px]:inline-flex" icon="panel" iconSize={24} label="Chi tiết cuộc trò chuyện" hint="Chi tiết" aria-expanded={infoOpen} onClick={() => setInfoOpen(p => !p)} />
         </div>
       </header>
       {connectionStatus === 'disconnected' && <p className="chat-offline" role="status"><Icon name="wifi-off" />Mất kết nối tới máy chủ, đang thử lại. Tạm thời chưa gọi được.</p>}
       <div className="messages" ref={scrollRef}>
-        {messagesLoading && <div className="workspace-loading" role="status"><span className="loading-spinner" />Đang tải tin nhắn…</div>}
+        {messagesLoading && <div className="workspace-loading"><Spinner />Đang tải tin nhắn…</div>}
         {!messagesLoading && !messages.length && <div className="chat-empty"><Avatar id={activePeer?.userId ?? active.id} name={activeTitle} group={isGroup} size="lg" /><strong>{activeTitle}</strong><p>Chưa có tin nhắn. Gửi lời chào đầu tiên.</p></div>}
         {messages.map((message, index) => {
           const previous = messages[index - 1], next = messages[index + 1];
@@ -335,44 +339,31 @@ export default function ChatPage({ userId, call, initialConversationId = null, w
         })}
         {typing && <p className="chat-typing" role="status"><i /><i /><i /><span className="sr-only">Đang nhập</span></p>}
       </div>
-      {uploadState?.conversationId === active.id && <div className={`chat-attachment is-${uploadState.status}`} role="status"><FileIcon name={uploadState.name} /><div><strong>{uploadState.name}</strong><small className="numeric">{uploadState.status === 'complete' ? 'Đã gửi tệp' : uploadState.status === 'failed' ? uploadState.error : `${uploadState.percent ?? 0}%, ${formatFileSize(uploadState.loaded)} / ${formatFileSize(uploadState.total ?? 0)}`}</small>{uploadState.status === 'uploading' && <progress max={100} value={uploadState.percent ?? 0} />}</div>{uploadState.status !== 'uploading' && <button type="button" className="icon-button" aria-label="Đóng trạng thái tải lên" onClick={() => setUploadState(null)}><Icon name="x" size={18} /></button>}</div>}
-      {selectedFile && uploadState?.status !== 'uploading' && <div className="chat-attachment"><FileIcon name={selectedFile.name} /><div><strong>{selectedFile.name}</strong><small>{formatFileSize(selectedFile.size)}, sẵn sàng gửi</small></div><button type="button" className="icon-button" aria-label="Bỏ tệp đính kèm" onClick={() => setSelectedFile(null)} disabled={sending}><Icon name="x" size={18} /></button></div>}
+      {uploadState?.conversationId === active.id && <div className={`chat-attachment is-${uploadState.status}`} role="status"><FileIcon name={uploadState.name} /><div><strong>{uploadState.name}</strong><small className="numeric">{uploadState.status === 'complete' ? 'Đã gửi tệp' : uploadState.status === 'failed' ? uploadState.error : `${uploadState.percent ?? 0}%, ${formatFileSize(uploadState.loaded)} / ${formatFileSize(uploadState.total ?? 0)}`}</small>{uploadState.status === 'uploading' && <Progress value={uploadState.percent ?? null} aria-label={`Đang gửi ${uploadState.name}`} />}</div>{uploadState.status !== 'uploading' && <IconButton icon="x" iconSize={18} label="Đóng trạng thái tải lên" hint="Đóng" onClick={() => setUploadState(null)} />}</div>}
+      {selectedFile && uploadState?.status !== 'uploading' && <div className="chat-attachment"><FileIcon name={selectedFile.name} /><div><strong>{selectedFile.name}</strong><small>{formatFileSize(selectedFile.size)}, sẵn sàng gửi</small></div><IconButton icon="x" iconSize={18} label="Bỏ tệp đính kèm" onClick={() => setSelectedFile(null)} disabled={sending} /></div>}
       <form className="composer" onSubmit={event => { event.preventDefault(); void sendMessage(); }}>
-        <button type="button" className="icon-button" title="Đính kèm tệp" onClick={() => fileInput.current?.click()} disabled={sending}><Icon name="paperclip" size={24} /></button>
+        <IconButton className="rounded-[15px] hover:bg-card dark:hover:bg-card" icon="paperclip" iconSize={24} label="Đính kèm tệp" onClick={() => fileInput.current?.click()} disabled={sending} />
         <textarea ref={composerInput} rows={1} value={draft} onChange={event => { const value = event.currentTarget.value; setDraft(value); setError(''); if (active) realtimeClient.send({ type: value ? 'chat.typing.start' : 'chat.typing.stop', payload: { conversationId: active.id } }); }} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); if (!sending && (draft.trim() || selectedFile)) void sendMessage(); } }} maxLength={4000} placeholder="Nhập tin nhắn" aria-label="Tin nhắn" title="Enter để gửi, Shift + Enter để xuống dòng" />
         <input ref={fileInput} className="chat-file-picker" hidden type="file" onChange={event => { const file = event.currentTarget.files?.[0]; setSelectedFile(file ?? null); event.currentTarget.value = ''; }} aria-label="Chọn tệp" />
-        <button type="submit" className="send-button" title="Gửi tin nhắn" disabled={sending || (!draft.trim() && !selectedFile)}>{sending ? <span className="loading-spinner" /> : <Icon name="send" size={22} weight="fill" />}</button>
+        <IconButton type="submit" variant="default" className="send-button rounded-[15px] disabled:bg-transparent disabled:text-muted-foreground" icon="send" label="Gửi tin nhắn" loading={sending} disabled={sending || (!draft.trim() && !selectedFile)} />
       </form>
-    </> : <div className="chat-empty"><Icon name="message" size={48} /><strong>Chưa mở cuộc trò chuyện nào</strong><p>Chọn một người trong danh sách, hoặc tạo nhóm để nhắn cho nhiều người.</p></div>}</section>
+    </> : <EmptyState icon="message" title="Chưa mở cuộc trò chuyện nào">Chọn một người trong danh sách, hoặc tạo nhóm để nhắn cho nhiều người.</EmptyState>}</section>
 
-    <aside className="chat-info" aria-label="Chi tiết cuộc trò chuyện"><button ref={infoClose} className="icon-button chat-info-close" aria-label="Đóng chi tiết" onClick={() => setInfoOpen(false)}><Icon name="x" /></button>{active ? <>
+    <aside className="chat-info" aria-label="Chi tiết cuộc trò chuyện"><IconButton ref={infoClose} className="absolute top-3 right-3 hidden max-[1379px]:inline-flex" icon="x" label="Đóng chi tiết" hint="Đóng" onClick={() => setInfoOpen(false)} />{active ? <>
       <div className="detail-top"><Avatar id={activePeer?.userId ?? active.id} name={activeTitle} group={isGroup} size="xl" online={isGroup ? undefined : peerOnline} /><h2>{activeTitle}</h2><p>{isGroup ? `${active.members.length} thành viên` : `@${activePeer?.username ?? ''}`}</p></div>
-      <div className="segmented" role="group" aria-label="Nội dung chi tiết"><button type="button" aria-pressed={rightTab === 'details'} onClick={() => setRightTab('details')}>{isGroup ? 'Thành viên' : 'Liên hệ'}</button><button type="button" aria-pressed={rightTab === 'files'} onClick={() => setRightTab('files')}>Tệp ({sharedFiles.length})</button></div>
+      <Segmented className="mb-3.5 w-full *:flex-1" label="Nội dung chi tiết" value={rightTab} onChange={setRightTab} options={[{ value: 'details', label: isGroup ? 'Thành viên' : 'Liên hệ' }, { value: 'files', label: `Tệp (${sharedFiles.length})` }]} />
       {rightTab === 'files' ? <div className="shared-files">{sharedFiles.length ? sharedFiles.map(file => <button key={file.id} title={`Tải xuống ${file.name}`} onClick={() => void downloadFile(file.id, file.name)}><FileIcon name={file.name} /><span className="conversation-copy"><strong>{file.name}</strong><small>{formatFileSize(file.size)}, {file.senderName}</small></span><Icon name="download" /></button>) : <p className="list-empty">Chưa có tệp nào trong cuộc trò chuyện này.</p>}</div>
-        : isGroup ? <div className="member-list">{active.members.map(member => <div className="member-row" key={member.userId}><Avatar id={member.userId} name={member.displayName} online={online.has(member.userId)} /><span className="conversation-copy"><strong>{member.displayName}</strong><small>{member.role === 'ADMIN' ? 'Quản trị viên' : 'Thành viên'}</small></span>{member.role === 'MEMBER' && isAdmin && <button className="icon-button" aria-label={`Xóa ${member.displayName}`} title={`Xóa ${member.displayName} khỏi nhóm`} onClick={() => void removePerson(member.userId, member.displayName)}><Icon name="x" size={18} /></button>}</div>)}{isAdmin && <button className="secondary-button" onClick={() => void addPeople()}><Icon name="user-plus" />Thêm thành viên</button>}</div>
+        : isGroup ? <div className="member-list">{active.members.map(member => <div className="member-row" key={member.userId}><Avatar id={member.userId} name={member.displayName} online={online.has(member.userId)} /><span className="conversation-copy"><strong>{member.displayName}</strong><small>{member.role === 'ADMIN' ? 'Quản trị viên' : 'Thành viên'}</small></span>{member.role === 'MEMBER' && isAdmin && <IconButton icon="x" iconSize={18} label={`Xóa ${member.displayName}`} hint="Xóa khỏi nhóm" onClick={() => { setRemoveError(''); setRemoving({ id: member.userId, name: member.displayName }); }} />}</div>)}{isAdmin && <Button variant="outline" className="mt-3 w-full" onClick={addPeople}><Icon name="user-plus" />Thêm thành viên</Button>}</div>
         : <dl className="data-list"><div><dt>Tên hiển thị</dt><dd>{activePeer?.displayName}</dd></div><div><dt>Tên đăng nhập</dt><dd>{activePeer?.username}</dd></div><div><dt>Trạng thái</dt><dd>{peerOnline ? 'Đang trực tuyến' : 'Ngoại tuyến'}</dd></div></dl>}
     </> : <p className="list-empty">Chọn cuộc trò chuyện để xem chi tiết.</p>}</aside>
 
-    {groupModalOpen && <Modal labelledBy="group-modal-title" onClose={closeGroupModal} busy={busy}>
-      <form className="group-modal" onSubmit={event => { event.preventDefault(); void createGroup(); }}>
-        <header><h2 id="group-modal-title">Tạo nhóm mới</h2><button type="button" className="icon-button" aria-label="Đóng" onClick={closeGroupModal} disabled={busy}><Icon name="x" /></button></header>
-        <div className="group-modal-content">
-          <label className="field" htmlFor="group-name">Tên nhóm<input id="group-name" value={groupName} onChange={event => { setGroupName(event.target.value); setGroupCreateError(''); }} maxLength={100} placeholder="Nhóm đồ án mạng" autoFocus /></label>
-          <MemberPicker people={contacts} total={contacts.length} online={online} query={groupQuery} onQuery={setGroupQuery} searchLabel="Tìm thành viên" listLabel="Danh sách thành viên" emptyText="Không tìm thấy thành viên phù hợp." selected={groupMemberIds} onToggle={id => { setGroupMemberIds(toggleId(id)); setGroupCreateError(''); }} />
-          {groupCreateError && <p className="form-error" role="alert">{groupCreateError}</p>}
-        </div>
-        <footer className="dialog-actions"><button type="button" className="secondary-button" onClick={closeGroupModal} disabled={busy}>Hủy</button><button type="submit" className="primary-button" disabled={busy || !groupName.trim() || !groupMemberIds.length}>{busy ? 'Đang tạo…' : 'Tạo nhóm'}</button></footer>
-      </form>
-    </Modal>}
-    {addMembersModalOpen && isGroup && <Modal labelledBy="add-members-modal-title" onClose={closeAddMembersModal} busy={busy}>
-      <form className="group-modal" onSubmit={event => { event.preventDefault(); void addSelectedMembers(); }}>
-        <header><h2 id="add-members-modal-title">Thêm vào {active?.name ?? 'nhóm'}</h2><button type="button" className="icon-button" aria-label="Đóng" onClick={closeAddMembersModal} disabled={busy}><Icon name="x" /></button></header>
-        <div className="group-modal-content">
-          <MemberPicker people={availablePeople} total={availablePeople.length} online={online} query={addMembersQuery} onQuery={setAddMembersQuery} searchLabel="Tìm thành viên cần thêm" listLabel="Danh sách thành viên chưa có trong nhóm" emptyText="Không còn ai phù hợp để thêm." selected={addMemberIds} onToggle={id => { setAddMemberIds(toggleId(id)); setAddMembersError(''); }} autoFocus />
-          {addMembersError && <p className="form-error" role="alert">{addMembersError}</p>}
-        </div>
-        <footer className="dialog-actions"><button type="button" className="secondary-button" onClick={closeAddMembersModal} disabled={busy}>Hủy</button><button type="submit" className="primary-button" disabled={busy || !addMemberIds.length}>{busy ? 'Đang thêm…' : 'Thêm thành viên'}</button></footer>
-      </form>
-    </Modal>}
+    {groupModalOpen && <FormDialog title="Tạo nhóm mới" submitLabel="Tạo nhóm" busyLabel="Đang tạo…" busy={busy} disabled={!groupName.trim() || !groupMemberIds.length} error={groupCreateError} onSubmit={() => void createGroup()} onClose={() => { setGroupModalOpen(false); setGroupCreateError(''); }}>
+      <Field><FieldLabel htmlFor="group-name">Tên nhóm</FieldLabel><Input id="group-name" value={groupName} onChange={event => { setGroupName(event.target.value); setGroupCreateError(''); }} maxLength={100} placeholder="Nhóm đồ án mạng" /></Field>
+      <MemberPicker people={contacts} total={contacts.length} online={online} query={groupQuery} onQuery={setGroupQuery} searchLabel="Tìm thành viên" listLabel="Danh sách thành viên" emptyText="Không tìm thấy thành viên phù hợp." selected={groupMemberIds} onToggle={id => { setGroupMemberIds(toggleId(id)); setGroupCreateError(''); }} />
+    </FormDialog>}
+    {addMembersModalOpen && isGroup && <FormDialog title={`Thêm vào ${active?.name ?? 'nhóm'}`} submitLabel="Thêm thành viên" busyLabel="Đang thêm…" busy={busy} disabled={!addMemberIds.length} error={addMembersError} onSubmit={() => void addSelectedMembers()} onClose={() => { setAddMembersModalOpen(false); setAddMembersError(''); }}>
+      <MemberPicker people={availablePeople} total={availablePeople.length} online={online} query={addMembersQuery} onQuery={setAddMembersQuery} searchLabel="Tìm thành viên cần thêm" listLabel="Danh sách thành viên chưa có trong nhóm" emptyText="Không còn ai phù hợp để thêm." selected={addMemberIds} onToggle={id => { setAddMemberIds(toggleId(id)); setAddMembersError(''); }} />
+    </FormDialog>}
+    {removing && <ConfirmDialog title="Xóa khỏi nhóm?" description={`${removing.name} sẽ không còn xem được tin nhắn và tệp trong nhóm này.`} confirmLabel="Xóa khỏi nhóm" busyLabel="Đang xóa…" busy={busy} error={removeError} onConfirm={() => void removePerson()} onClose={() => setRemoving(null)} />}
   </div>;
 }

@@ -69,7 +69,7 @@ for (const viewport of [{ width: 1440, height: 960 }, { width: 390, height: 844 
       await page.getByLabel('Chia sẻ vào cuộc trò chuyện').selectOption('ui-direct');
       await expect(page.getByRole('button', { name: 'Tải tệp lên', exact: true })).toBeEnabled();
       await page.locator('input[type="file"]').setInputFiles({ name: 'ui-upload.txt', mimeType: 'text/plain', buffer: Buffer.from('UI regression file') });
-      await expect(page.locator('.toast[role="status"]')).toContainText('Đã chia sẻ tệp');
+      await expect(page.locator('[data-sonner-toast]')).toContainText('Đã chia sẻ tệp');
       await noOverflow(page);
     });
     test('chat, send, responsive navigation, group filtering and focus trap', async ({ page }) => {
@@ -143,7 +143,7 @@ for (const viewport of [{ width: 1440, height: 960 }, { width: 390, height: 844 
       await expect(page.getByRole('dialog')).toBeVisible();
       app.emit({ type: 'call_error', error: { code: 'BUSY', message: 'Thành viên đang bận. Hãy thử lại sau.' } });
       await expect(page.getByRole('dialog')).not.toBeVisible();
-      await expect(page.getByRole('alert')).toContainText('Thành viên đang bận');
+      await expect(page.locator('[data-sonner-toast]')).toContainText('Thành viên đang bận');
       expect(app.errors).toEqual([]);
     });
     test('empty and failed loading states on every main page', async ({ page }) => {

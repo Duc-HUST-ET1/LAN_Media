@@ -20,8 +20,8 @@ export function applyAppearance({ dark, accent, fontSize }: Appearance): void {
   const root = document.documentElement;
   root.dataset.theme = dark ? 'dark' : 'light';
   root.dataset.text = fontSize;
-  root.style.setProperty('--accent', accent);
-  root.style.setProperty('--accent-text', dark ? accents.find(item => item.value === accent)?.onDark ?? accents[0].onDark : accent);
+  root.style.setProperty('--primary', accent);
+  root.style.setProperty('--primary-text', dark ? accents.find(item => item.value === accent)?.onDark ?? accents[0].onDark : accent);
 }
 export function saveAppearance(value: Appearance): void {
   localStorage.setItem(keys.theme, value.dark ? 'dark' : 'light');

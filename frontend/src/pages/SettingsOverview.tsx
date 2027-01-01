@@ -1,4 +1,5 @@
 import type { AuthUser } from '../api/AuthApi';
+import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@/components/ui/item';
 import Avatar from '../components/common/Avatar';
 import Icon, { type IconName } from '../components/common/Icon';
 export type SettingsSection = 'general' | 'network' | 'notifications' | 'security' | 'appearance';
@@ -9,8 +10,8 @@ const links: { id: SettingsSection; title: string; description: string; icon: Ic
   { id: 'appearance', title: 'Giao diện', description: 'Nền sáng hoặc tối, màu nhấn, cỡ chữ', icon: 'paint' },
 ];
 export default function SettingsOverview({ user, onSelect, onProfile }: { user: AuthUser; onSelect: (section: SettingsSection) => void; onProfile: () => void }) {
-  return <div className="settings-section settings-links">
-    <button className="settings-link" onClick={onProfile}><Avatar id={user.id} name={user.displayName} /><span><strong>{user.displayName}</strong><small>Xem hồ sơ cá nhân</small></span><Icon name="chevron" /></button>
-    {links.map(link => <button className="settings-link" key={link.id} onClick={() => onSelect(link.id)}><span className="settings-link-icon"><Icon name={link.icon} size={24} /></span><span><strong>{link.title}</strong><small>{link.description}</small></span><Icon name="chevron" /></button>)}
+  return <div className="grid gap-3">
+    <Item variant="outline" render={<button type="button" />} className="flex-nowrap text-left hover:bg-muted" onClick={onProfile}><ItemMedia><Avatar id={user.id} name={user.displayName} /></ItemMedia><ItemContent className="min-w-0"><ItemTitle className="wrap-anywhere">{user.displayName}</ItemTitle><ItemDescription>Xem hồ sơ cá nhân</ItemDescription></ItemContent><ItemActions className="text-muted-foreground"><Icon name="chevron" /></ItemActions></Item>
+    {links.map(link => <Item variant="outline" render={<button type="button" />} className="flex-nowrap text-left hover:bg-muted" key={link.id} onClick={() => onSelect(link.id)}><ItemMedia variant="icon" className="size-11"><Icon name={link.icon} size={22} /></ItemMedia><ItemContent className="min-w-0"><ItemTitle>{link.title}</ItemTitle><ItemDescription>{link.description}</ItemDescription></ItemContent><ItemActions className="text-muted-foreground"><Icon name="chevron" /></ItemActions></Item>)}
   </div>;
 }

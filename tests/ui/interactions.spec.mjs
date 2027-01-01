@@ -74,7 +74,7 @@ test.describe('on a phone', () => {
       return r.width && getComputedStyle(el).visibility === 'visible' && !el.closest('nav:not(.rail-nav), .online-people') && (r.left < -1 || r.right > innerWidth + 1 || (nav && (r.top < -1 || r.bottom > innerHeight + 1)));
     }).map(el => el.getAttribute('aria-label') || el.textContent));
     for (const path of ['/chat', '/contacts', '/calls', '/files', '/profile']) {
-      await page.goto(path); await page.addStyleTag({ content: ':root { font-size: 200% !important; }' }); await page.waitForTimeout(250);
+      await page.goto(path); await page.addStyleTag({ content: ':root { font-size: 200% !important; }' }); await expect(page.locator('h1').first()).toBeVisible(); await page.waitForTimeout(250);
       expect(await cut(), path).toEqual([]);
     }
     await page.setViewportSize({ width: 844, height: 390 });
@@ -86,11 +86,12 @@ test.describe('on a phone', () => {
     await mockApp(page);
     await page.goto('/chat');
     await page.getByRole('button', { name: 'Tạo nhóm mới' }).click();
-    const sheet = page.getByRole('dialog'), grab = page.locator('.modal-grab');
+    const sheet = page.getByRole('dialog'), grab = page.locator('[data-slot="drawer-swipe-handle"]');
     await page.waitForTimeout(350);
     const start = await grab.boundingBox(), x = start.x + start.width / 2, y = start.y + 14;
     await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y + 60, { steps: 6 });
-    expect(Math.round((await grab.boundingBox()).y - start.y)).toBe(60);
+    // The drawer needs about 10px of movement before it counts as a pull.
+    await expect.poll(async () => Math.abs((await grab.boundingBox()).y - start.y - 55)).toBeLessThanOrEqual(6);
     await page.waitForTimeout(80); await page.mouse.move(x, y + 61); await page.mouse.up();
     await expect.poll(async () => Math.round((await grab.boundingBox()).y - start.y)).toBe(0);
     await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y + 420, { steps: 8 }); await page.mouse.up();
@@ -118,7 +119,7 @@ test('registration shows each problem under its own field and focuses the first'
   await page.goto('/register');
   await page.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
   await expect(page.locator('#register-display-name')).toBeFocused();
-  await expect(page.locator('.field-error')).toHaveCount(5);
+  await expect(page.locator('[data-slot="field-error"]')).toHaveCount(5);
   await expect(page.locator('#register-email')).toHaveAttribute('aria-describedby', 'register-email-error');
   await page.locator('#register-email').fill('ban@example.com');
   await expect(page.locator('#register-email-error')).toHaveCount(0);
@@ -157,4 +158,28 @@ for (const dark of [false, true]) test(`text contrast is at least 4.5:1 in the $
   await page.getByRole('button', { name: 'Giao diện', exact: true }).click();
   for (const accent of ['Tím', 'Xanh ngọc', 'Hồng', 'Cam']) { await page.getByRole('button', { name: accent, exact: true }).click(); await page.waitForTimeout(300); await measure(accent); }
   expect(low).toEqual([]);
+});
+
+test('the account menu switches the theme, and removing a member asks first', async ({ page }) => {
+  const app = await mockApp(page);
+  await page.goto('/chat');
+  await page.getByRole('button', { name: /^Tài khoản / }).click();
+  await page.getByRole('menuitem', { name: 'Chuyển sang nền tối' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.getByRole('button', { name: /^Tài khoản / }).click();
+  await page.getByRole('menuitem', { name: 'Hồ sơ cá nhân' }).click();
+  await expect(page).toHaveURL(/\/profile$/);
+  await page.goto('/chat');
+  await page.locator('.conversation').nth(1).click();
+  const removed = [];
+  await page.route('**/members/*', route => { removed.push(route.request().method()); return route.fulfill({ status: 204 }); });
+  await page.getByRole('button', { name: 'Xóa Nguyễn Minh Anh', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Hủy' }).click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(removed).toEqual([]);
+  await page.getByRole('button', { name: 'Xóa Nguyễn Minh Anh', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Xóa khỏi nhóm' }).click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(removed).toEqual(['DELETE']);
+  expect(app.errors).toEqual([]);
 });

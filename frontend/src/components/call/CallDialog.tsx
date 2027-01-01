@@ -1,3 +1,5 @@
+import { toast } from 'sonner';
+import { Spinner } from '@/components/ui/spinner';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { AuthUser } from '../../api/AuthApi';
 import type { CallController } from '../../hooks/useCall';
@@ -35,6 +37,8 @@ export default function CallDialog({ call, self, contacts }: { call: CallControl
   const [accepting, setAccepting] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const titleId = useId();
+  const { error: callError, dismissError } = call;
+  useEffect(() => { if (!isOpen && callError) { toast.error(callError, { id: 'call-error' }); dismissError(); } }, [isOpen, callError, dismissError]);
   const preview = useCornerSnap<HTMLDivElement>();
   const remoteHasVideo = useVideoAvailable(call.remote);
   const localHasVideo = useVideoAvailable(call.local);
@@ -86,7 +90,6 @@ export default function CallDialog({ call, self, contacts }: { call: CallControl
   const showingVideo = inVideo && remoteHasVideo;
   const lineState = connected ? 'connected' : phase.includes('connecting') ? 'connecting' : incoming ? 'incoming' : 'ringing';
   return <>
-    {!active && call.error && <div className="toast call-error-toast" role="alert"><Icon name="phone-missed" /><span>{call.error}</span><button className="icon-button" aria-label="Đóng thông báo cuộc gọi" onClick={call.dismissError}><Icon name="x" size={18} /></button></div>}
     <dialog ref={dialog} className="call-dialog" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); setConfirmEnd(p => !p); }}>
       <audio ref={audio} autoPlay />
       {active && <div className={`call-surface${showingVideo ? ' has-video' : ''}`}>
@@ -122,7 +125,7 @@ export default function CallDialog({ call, self, contacts }: { call: CallControl
           </div>}
           <footer className="call-footer">{incoming ? <div className="call-controls incoming">
             <button className="call-control end" onClick={call.reject}><span><Icon name="phone-end" size={30} weight="fill" /></span><small>Từ chối</small></button>
-            <button className="call-control accept" data-call-focus onClick={() => void accept()} disabled={accepting}><span>{accepting ? <i className="loading-spinner" /> : <Icon name={video ? 'camera' : 'call'} size={30} weight="fill" />}</span><small>{accepting ? 'Đang nhận…' : 'Trả lời'}</small></button>
+            <button className="call-control accept" data-call-focus onClick={() => void accept()} disabled={accepting}><span>{accepting ? <Spinner /> : <Icon name={video ? 'camera' : 'call'} size={30} weight="fill" />}</span><small>{accepting ? 'Đang nhận…' : 'Trả lời'}</small></button>
           </div> : <div className="call-controls">
             <button className={`call-control${call.muted ? ' off' : ''}`} disabled={!localAudio} onClick={call.toggleMute} aria-pressed={call.muted} aria-label={call.muted ? 'Bật mic' : 'Tắt mic'}><span><Icon name={call.muted ? 'mic-off' : 'mic'} size={26} weight="fill" /></span><small>{call.muted ? 'Bật mic' : 'Tắt mic'}</small></button>
             {video && <button className={`call-control${call.cameraOff ? ' off' : ''}`} disabled={!localCamera} onClick={call.toggleCamera} aria-pressed={call.cameraOff} aria-label={call.cameraOff ? 'Bật camera' : 'Tắt camera'}><span><Icon name={call.cameraOff ? 'video-off' : 'camera'} size={26} weight="fill" /></span><small>{call.cameraOff ? 'Bật camera' : 'Tắt camera'}</small></button>}

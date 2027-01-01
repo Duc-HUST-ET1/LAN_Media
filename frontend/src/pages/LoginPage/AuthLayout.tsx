@@ -1,4 +1,6 @@
 import { useId, useState, type InputHTMLAttributes, type ReactNode } from 'react';
+import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
 import Icon from '../../components/common/Icon';
 import Logo from '../../components/common/Logo';
 
@@ -35,9 +37,12 @@ export function AuthLayout({ title, description, children, register = false }: {
     <main className="auth-main" aria-labelledby={titleId}><div className="auth-card"><h1 id={titleId}>{title}</h1><p className="auth-description">{description}</p>{children}</div></main>
   </div>;
 }
-export function FieldError({ id, children }: { id: string; children?: string }) { return children ? <span className="field-error" id={id} role="alert"><Icon name="warning" size={16} />{children}</span> : null; }
+export function ProblemText({ id, children }: { id: string; children?: string }) { return children ? <FieldError id={id} className="flex items-start gap-1.5 font-medium"><Icon name="warning" size={18} />{children}</FieldError> : null; }
 export function PasswordField({ label, hint, error, ...props }: InputHTMLAttributes<HTMLInputElement> & { id: string; label: string; hint?: string; error?: string }) {
   const [visible, setVisible] = useState(false);
   const describedBy = [hint ? `${props.id}-hint` : '', error ? `${props.id}-error` : '', props['aria-describedby'] ?? ''].filter(Boolean).join(' ') || undefined;
-  return <div className="field"><label htmlFor={props.id}>{label}</label><div className="password-wrap"><input {...props} type={visible ? 'text' : 'password'} aria-describedby={describedBy} aria-invalid={error ? true : undefined} /><button type="button" className="icon-button" onClick={() => setVisible(p => !p)} aria-label={`${visible ? 'Ẩn' : 'Hiện'} ${label.toLowerCase()}`} aria-pressed={visible}><Icon name={visible ? 'eye-off' : 'eye'} size={22} /></button></div>{hint && <small id={`${props.id}-hint`}>{hint}</small>}<FieldError id={`${props.id}-error`}>{error}</FieldError></div>;
+  return <Field data-invalid={error ? true : undefined}><FieldLabel htmlFor={props.id}>{label}</FieldLabel>
+    <InputGroup><InputGroupInput {...props} type={visible ? 'text' : 'password'} aria-describedby={describedBy} aria-invalid={error ? true : undefined} />
+      <InputGroupAddon align="inline-end"><InputGroupButton size="icon-sm" onClick={() => setVisible(p => !p)} aria-label={`${visible ? 'Ẩn' : 'Hiện'} ${label.toLowerCase()}`} aria-pressed={visible}><Icon name={visible ? 'eye-off' : 'eye'} size={22} /></InputGroupButton></InputGroupAddon></InputGroup>
+    {hint && <FieldDescription id={`${props.id}-hint`}>{hint}</FieldDescription>}<ProblemText id={`${props.id}-error`}>{error}</ProblemText></Field>;
 }
